@@ -1,0 +1,16 @@
+#!/bin/bash
+# Publica a página. Põe a versão no endereço de cada arquivo, para o navegador nunca misturar novo com antigo.
+#   ./publicar.sh "mensagem do commit"
+set -e
+cd "$(dirname "$0")"
+for f in dados app cerebro; do node --check $f.js; done
+v=$(cat dados.js app.js cerebro.js estilo.css | shasum | cut -c1-10)
+perl -pi -e "s/\\b(dados\\.js|app\\.js|cerebro\\.js|estilo\\.css)(\\?v=\\w+)?\"/\$1?v=$v\"/g" index.html
+git add -A
+git commit -qm "$1
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>"
+git push -q
+u="https://$(git remote get-url origin | sed -E 's#.*github.com/([^/]+)/([^/.]+).*#\1.github.io/\2#')/"
+for i in $(seq 50); do curl -s "$u" | grep -q "app.js?v=$v" && curl -s "${u}app.js?v=$v" | cmp -s - app.js && curl -s "${u}dados.js?v=$v" | cmp -s - dados.js && { echo "no ar: $v"; exit; }; sleep 6; done
+echo "ainda não apareceu no ar"; exit 1
