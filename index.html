@@ -8,12 +8,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
 <title>Central</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&family=JetBrains+Mono:wght@400&display=swap">
-<link rel="stylesheet" href="estilo.css?v=8881a4047a">
+<link rel="stylesheet" href="estilo.css?v=2e80a186ea">
 </head>
 <body>
 <main>
   <header>
-    <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p></div></div>
+    <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p><button type="button" class="lk small" id="voz" aria-pressed="false" hidden>Ligar a voz</button></div></div>
     <form id="ask" hidden>
       <label for="novo">O que você precisa?</label>
       <input id="novo" maxlength="500" autocomplete="off">
@@ -41,8 +41,8 @@
 </main>
 <button class="btn go fab" id="fab" hidden>Pedir</button>
 <div class="toast" id="toast" hidden><span id="msg" role="status"></span><button id="undo">Desfazer</button></div>
-<script src="dados.js?v=8881a4047a"></script>
-<script src="app.js?v=8881a4047a"></script>
-<script src="cerebro.js?v=8881a4047a"></script>
+<script src="dados.js?v=2e80a186ea"></script>
+<script src="app.js?v=2e80a186ea"></script>
+<script src="cerebro.js?v=2e80a186ea"></script>
 </body>
 </html>

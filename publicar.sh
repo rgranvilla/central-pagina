@@ -9,7 +9,7 @@ perl -pi -e "s/\\b(dados\\.js|app\\.js|cerebro\\.js|estilo\\.css)(\\?v=\\w+)?\"/
 git add -A
 git commit -qm "$1
 
-Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 git push -q
 u="https://$(git remote get-url origin | sed -E 's#.*github.com/([^/]+)/([^/.]+).*#\1.github.io/\2#')/"
 for i in $(seq 50); do curl -s "$u" | grep -q "app.js?v=$v" && curl -s "${u}app.js?v=$v" | cmp -s - app.js && curl -s "${u}dados.js?v=$v" | cmp -s - dados.js && { echo "no ar: $v"; exit; }; sleep 6; done

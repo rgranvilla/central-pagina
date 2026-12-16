@@ -40,6 +40,7 @@ function montar() {
     return [...m.values()].map(p => ({ ...p, l: p.l.slice(0, 3), m: min(p.l[0]?.[0] || p.criado) }))
       .filter(p => p.s !== 'off');
   });
+  Voz.novas();
 }
 const fila = v => v.sort((a, b) => a.prim < b.prim ? 1 : a.prim > b.prim ? -1 : b.m - a.m);
 const doDia = p => p.s !== 'done' || hoje(p.l[0]?.[0] || p.criado);
@@ -77,6 +78,7 @@ function item(p) {
   if (f) { const i = el('i', 'fd'); i.style.setProperty('--c', f.cor); t.append(i); }
   t.append(p.t); b.id = 'b' + p.k; b.setAttribute('aria-expanded', ab);
   if (cur === 'all') t.append(el('span', 'pj', nome(p.j)));
+  if (p.de) t.append(el('span', 'pj de', quem(p.de)));
   if (p.s === 'run' && p.m >= DIA) t.append(el('span', 'stuck', 'Parado ' + ha(p.m)));
   b.append(t, el('span', 'n', ha(p.m)), el('span', 'u', p.q || p.l[0]?.[1] || '')); w.append(b);
   if (!ab) return w;
@@ -244,6 +246,43 @@ $('ask').onsubmit = async e => {
   $('novo').value = ''; document.activeElement.blur(); folha(false); montar(); criar(t, j);
 };
 
+/* ---------- voz: lê em voz alta cada pergunta nova, com uma voz para cada sessão ---------- */
+const quem = de => de ? de[0].toUpperCase() + de.slice(1) : 'A IA';
+const Voz = (() => {
+  const fala = window.speechSynthesis, OUVIDAS = 'central.ouvidas', PREF = { ravel: /luciana/i, satie: /felipe/i };
+  let on = false;
+  const chave = p => `${p.k}|${p.q}`;
+  const ouvidas = () => { try { return new Set(JSON.parse(localStorage.getItem(OUVIDAS)) || []); } catch { return new Set(); } };
+  /* voz preferida pelo nome; sem ela, uma voz em português escolhida pelo nome, com tom diferente se faltarem vozes */
+  function vozDe(de) {
+    const v = fala.getVoices().filter(x => /^pt[-_]BR/i.test(x.lang)); if (!v.length) return [null, 1];
+    const r = de && PREF[de] && v.find(x => PREF[de].test(x.name)); if (r) return [r, 1];
+    const h = [...(de || '')].reduce((a, c) => a + c.charCodeAt(0), 0), i = h % v.length;
+    return [v[i], h % 2 ? 0.85 : 1.1];
+  }
+  function falar(texto, de) {
+    const u = new SpeechSynthesisUtterance(texto), [v, tom] = vozDe(de);
+    u.lang = 'pt-BR'; u.pitch = tom; if (v) u.voice = v; fala.speak(u);
+  }
+  /* só as perguntas abertas ficam guardadas; com a voz desligada, as novas contam como vistas */
+  function novas() {
+    if (!fala) return;
+    const o = ouvidas(), w = P.filter(p => p.s === 'wait' && p.q && soltas(p));
+    if (on) w.filter(p => !o.has(chave(p))).forEach(p => falar(`${quem(p.de)}, em ${nome(p.j)}: ${p.t}. ${p.q}`, p.de));
+    localStorage.setItem(OUVIDAS, JSON.stringify(w.map(chave)));
+  }
+  function botao() {
+    const b = $('voz'); if (!fala) return; b.hidden = false;
+    b.textContent = on ? 'Voz ligada' : 'Ligar a voz'; b.setAttribute('aria-pressed', on);
+    b.title = on ? 'Lê em voz alta cada pergunta nova. Clique para desligar.' : 'Lê em voz alta cada pergunta nova, com uma voz para cada sessão. Vale enquanto a página estiver aberta.';
+  }
+  if (fala) $('voz').onclick = () => {
+    on = !on; fala.cancel(); if (on) { novas(); falar('Voz ligada.'); } botao();
+  };
+  botao();
+  return { novas, ligada: () => on };
+})();
+
 /* ---------- entrar e manter em dia ---------- */
 const estado = (t, falha) => { $('estado').textContent = t; $('estado').classList.toggle('falha', !!falha); };
 function mostrar(dentro) { $('entrar').hidden = dentro; $('app').hidden = $('ask').hidden = $('fab').hidden = !dentro; }
@@ -277,7 +316,7 @@ $('sair').onclick = async () => {
   if (Dados.saida().some(i => !i.foi)) { dizer('Há resposta ainda não enviada. Tente de novo com conexão.'); return; }
   localStorage.removeItem(Dados.CHAVE); D = null; mostrar(false); estado('Chave esquecida neste aparelho.');
 };
-setInterval(() => { if (!document.hidden) ler(); }, 20000);
+setInterval(() => { if (!document.hidden || Voz.ligada()) ler(); }, 20000);   // com a voz ligada, segue lendo em outra aba
 document.addEventListener('visibilitychange', () => { if (document.hidden) { Dados.enviar(true); Dados.gravarVista(true); } else ler(); });
 addEventListener('online', () => ler());
 iniciar();
