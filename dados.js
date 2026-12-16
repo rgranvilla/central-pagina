@@ -50,11 +50,18 @@ const Dados = (() => {
     };
   }
 
-  async function audio(projeto, nome) {
-    const r = await fetch(`${API}/repos/${DONO}/${REPO}/contents/audio/${projeto}/${nome}?ref=${RAMO}`, {
+  async function arquivo(caminho, tipo) {
+    const r = await fetch(`${API}/repos/${DONO}/${REPO}/contents/${caminho.split('/').map(encodeURIComponent).join('/')}?ref=${RAMO}`, {
       cache: 'force-cache', headers: { Authorization: `Bearer ${localStorage.getItem(CHAVE)}`, Accept: 'application/vnd.github.raw' } });
     if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status });
-    return new Blob([await r.arrayBuffer()], { type: 'audio/mp4' });
+    return new Blob([await r.arrayBuffer()], { type: tipo || r.headers.get('content-type') || '' });
+  }
+  const audio = (projeto, nome) => arquivo(`audio/${projeto}/${nome}`, 'audio/mp4');
+  /* anexo da conversa: sobe na hora (não fica na caixa de saída, que mora no localStorage) */
+  async function anexar(caminho, file) {
+    const b64 = await new Promise((ok, erro) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = erro; f.readAsDataURL(file); });
+    await pedir(`/repos/${DONO}/${REPO}/contents/${caminho.split('/').map(encodeURIComponent).join('/')}`, {
+      method: 'PUT', body: JSON.stringify({ message: `anexo ${caminho}`, branch: RAMO, content: b64 }) });
   }
   const gravar = (caminho, conteudo, mensagem, extra = {}) => pedir(`/repos/${DONO}/${REPO}/contents/${caminho}`, {
     method: 'PUT', ...(extra.keepalive ? { keepalive: true } : {}),
@@ -127,5 +134,5 @@ const Dados = (() => {
     const atual = await tudo();
     await gravar('projetos.json', [...atual.projetos, { id, nome }], `projeto ${id}`, { sha: atual.projetosOid });
   }
-  return { CHAVE, versao, tudo, audio, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, novoProjeto, aoMudar: f => { aoMudar = f; } };
+  return { CHAVE, versao, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, novoProjeto, aoMudar: f => { aoMudar = f; } };
 })();

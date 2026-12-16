@@ -249,7 +249,36 @@ $('ask').onsubmit = async e => {
 /* ---------- conversa: Ricardo, Ravel e Satie num chat; as sessões leem pela escuta com --nome ---------- */
 const SESSOES = ['ravel', 'satie'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
 const CV_ABERTA = 'central.conversa.aberta', CV_VISTA = 'central.conversa.vista.';
-let rolar = true, cvAberta = localStorage.getItem(CV_ABERTA) === '1', limparEm = 0;
+let rolar = true, cvAberta = localStorage.getItem(CV_ABERTA) === '1', limparEm = 0, anexosPend = [], subindo = false;
+const ANEXO_MAX = 10 * 1024 * 1024, urls = new Map();
+const tamanho = n => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;
+const nomeDeArquivo = n => (n || 'arquivo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_').slice(-80);
+/* baixa uma vez e guarda o endereço local do arquivo */
+function urlDe(x) {
+  if (!urls.has(x.caminho)) urls.set(x.caminho, Dados.arquivo(x.caminho, x.tipo).then(b => URL.createObjectURL(b)));
+  return urls.get(x.caminho);
+}
+function anexosDe(m) {
+  const w = el('div', 'cv-ax');
+  (m.anexos || []).forEach(x => {
+    if (/^image\//.test(x.tipo)) {
+      const a = el('a', 'cv-img'), i = el('img'); i.alt = x.nome; a.title = x.nome; a.target = '_blank'; a.rel = 'noopener';
+      if (x.local) i.src = a.href = x.local; else urlDe(x).then(u => { i.src = a.href = u; if (rolar) { const l = document.querySelector('.cv-lista'); if (l) l.scrollTop = l.scrollHeight; } }).catch(() => a.replaceWith(el('span', 'cv-arq', 'Imagem indisponível')));
+      a.append(i); w.append(a);
+    } else {
+      const b = btn('cv-arq', `${x.nome} · ${tamanho(x.tamanho || 0)}`, async () => {
+        try { const a = el('a'); a.href = x.local || await urlDe(x); a.download = x.nome; document.body.append(a); a.click(); a.remove(); } catch { dizer('Não deu para baixar o arquivo.'); }
+      }); b.title = 'Baixar'; w.append(b);
+    }
+  });
+  return w;
+}
+function juntarArquivos(lista) {
+  const v = [...lista].filter(f => f && f.size); if (!v.length) return false;
+  const grandes = v.filter(f => f.size > ANEXO_MAX); if (grandes.length) dizer(`Passa de 10 MB: ${grandes.map(f => f.name || 'arquivo').join(', ')}`);
+  anexosPend.push(...v.filter(f => f.size <= ANEXO_MAX).map(f => ({ f, nome: nomeDeArquivo(f.name || (f.type.startsWith('image/') ? `imagem.${f.type.split('/')[1]}` : 'arquivo')), local: URL.createObjectURL(f) })));
+  conversa(); $('cv-texto')?.focus(); return true;
+}
 const projDaConversa = () => cur !== 'all' ? cur : J.find(j => D.conversa?.[j.id]?.length)?.id || J[0]?.id;
 /* "limpar" guarda até onde a conversa foi limpa (marca no vista.json, vale em todos os aparelhos); nada é apagado */
 const limpaAte = j => [...Dados.marcas(D)].filter(k => k.startsWith(`limpa:${j}:`)).map(k => k.slice(j.length + 7)).sort().at(-1) || '';
@@ -284,19 +313,42 @@ function conversa() {
     const eu = m.de === 'ricardo', x = el('div', 'cv-m' + (eu ? ' eu' : '') + (m.pend ? ' pend' : '')), h = el('div', 'cv-h');
     const alvo = m.para === 'todos' ? 'todos' : m.para === 'ricardo' ? 'você' : quem(m.para);
     h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend ? 'enviando' : ha(min(m.em))}`));
-    x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); x.append(h, el('p', '', m.texto)); lista.append(x);
+    x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); x.append(h); if (m.texto) x.append(el('p', '', m.texto)); if (m.anexos?.length) x.append(anexosDe(m)); lista.append(x);
   });
-  const g = el('form', 'cv-f'), tx = el('textarea'), bs = el('div', 'cv-bs');
+  const g = el('form', 'cv-f'), tx = el('textarea'), bs = el('div', 'cv-bs'), pend = el('div', 'cv-pend'), arq = el('input');
+  arq.type = 'file'; arq.multiple = true; arq.hidden = true; arq.id = 'cv-arq'; arq.onchange = () => { juntarArquivos(arq.files); arq.value = ''; };
+  anexosPend.forEach((p, i) => {
+    const c = el('span', 'cv-chip'); if (p.f.type.startsWith('image/')) { const im = el('img'); im.src = p.local; im.alt = ''; c.append(im); }
+    c.append(el('span', '', `${p.nome} · ${tamanho(p.f.size)}`));
+    const x = btn('cv-tirar', '×', () => { URL.revokeObjectURL(p.local); anexosPend.splice(i, 1); conversa(); $('cv-texto')?.focus(); }); x.setAttribute('aria-label', 'Tirar ' + p.nome); c.append(x); pend.append(c);
+  });
   tx.id = 'cv-texto'; tx.rows = 2; tx.maxLength = 4000; tx.placeholder = 'Escreva uma mensagem'; tx.setAttribute('aria-label', 'Mensagem');
   tx.value = draft.conversa || ''; tx.oninput = () => { draft.conversa = tx.value; };
-  const enviar = para => {
-    const x = tx.value.trim(); if (!x) { tx.focus(); return; }
+  const enviar = async para => {
+    const x = tx.value.trim(); if (subindo) return; if (!x && !anexosPend.length) { tx.focus(); return; }
     if (DOC.test(x)) { dizer('Parece ter CPF, CNPJ ou processo. Isso não vai para a Central.'); return; }
-    delete draft.conversa; rolar = true; Dados.por(j, { tipo: 'conversa', de: 'ricardo', para, texto: x }); montar(); draw(); $('cv-texto').focus();
+    let anexos = [];
+    if (anexosPend.length) {
+      subindo = true; conversa(); const base = `${Date.now()}`;
+      try {
+        anexos = await Promise.all(anexosPend.map(async (p, i) => {
+          const caminho = `anexos/${j}/${base}-${i}-${p.nome}`; await Dados.anexar(caminho, p.f);
+          urls.set(caminho, Promise.resolve(p.local)); return { nome: p.nome, tipo: p.f.type || 'application/octet-stream', tamanho: p.f.size, caminho };
+        }));
+      } catch { subindo = false; conversa(); dizer('O anexo não subiu. Confira a conexão e tente de novo.'); return; }
+      subindo = false; anexosPend = [];
+    }
+    delete draft.conversa; rolar = true; Dados.por(j, { tipo: 'conversa', de: 'ricardo', para, texto: x, ...(anexos.length ? { anexos } : {}) }); montar(); draw(); $('cv-texto').focus();
   };
+  tx.onpaste = e => { if (juntarArquivos(e.clipboardData?.files || [])) e.preventDefault(); };
+  c.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); c.classList.add('soltar'); } };
+  c.ondragleave = e => { if (!c.contains(e.relatedTarget)) c.classList.remove('soltar'); };
+  c.ondrop = e => { c.classList.remove('soltar'); if (e.dataTransfer?.files?.length) { e.preventDefault(); juntarArquivos(e.dataTransfer.files); } };
   tx.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar('todos'); } };
-  bs.append(...[['todos', 'Enviar'], ...SESSOES.map(n => [n, 'Enviar ao ' + quem(n)])].map(([k, r]) => { const b = btn('btn' + (k === 'todos' ? ' go' : ''), r, () => enviar(k)); if (k === 'todos') b.title = 'Envia ao Ravel e à Satie (Enter)'; return b; }));
-  g.onsubmit = e => { e.preventDefault(); enviar('todos'); }; g.append(tx, bs);
+  const anexar = btn('lk cv-anexar', 'Anexar arquivo', () => arq.click()), dica = el('div', 'cv-dica');
+  anexar.title = 'Arquivo ou imagem, até 10 MB. Nada sob sigilo.'; dica.append(anexar, el('span', 'muted', 'ou cole e arraste aqui · até 10 MB'));
+  bs.append(...[['todos', 'Enviar'], ...SESSOES.map(n => [n, 'Enviar ao ' + quem(n)])].map(([k, r]) => { const b = btn('btn' + (k === 'todos' ? ' go' : ''), subindo ? 'Enviando…' : r, () => enviar(k)); b.disabled = subindo; if (k === 'todos') b.title = 'Envia ao Ravel e à Satie (Enter)'; return b; }));
+  g.onsubmit = e => { e.preventDefault(); enviar('todos'); }; g.append(...(anexosPend.length ? [pend] : []), tx, dica, bs, arq);
   c.replaceChildren(topo, lista, g);
   const fim = lista.scrollHeight - lista.clientHeight;
   if (rolar || v.at(-1)?.id > (c._ultima || '')) { lista.scrollTop = fim; rolar = false; } else lista.scrollTop = Math.min(c._topo ?? fim, fim);
