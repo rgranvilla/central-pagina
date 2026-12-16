@@ -3,7 +3,7 @@
    as sessões gravam em estado/, frentes/, painel/ e lidas/. Assim ninguém sobrescreve ninguém. */
 const Dados = (() => {
   const DONO = location.hostname.split('.')[0], REPO = 'central', RAMO = 'dados';
-  const CHAVE = 'central.chave', SAIDA = 'central.saida', DESFAZER = 10000;
+  const CHAVE = 'central.chave', SAIDA = 'central.saida', VISTA = 'central.vista', DESFAZER = 10000;
   const API = 'https://api.github.com';
 
   async function pedir(url, opcoes = {}) {
@@ -33,6 +33,7 @@ const Dados = (() => {
     const r = await graphql(repo([
       `ref(qualifiedName:"refs/heads/${RAMO}"){target{oid}}`,
       o('projetos', 'projetos.json', 'oid ' + texto), o('frentes', 'frentes', pasta(texto)),
+      o('vista', 'vista.json', texto),
       o('estado', 'estado', dois), o('painel', 'painel', dois), o('respostas', 'respostas', dois),
       o('lidas', 'lidas', pasta('... on Tree{entries{name}}')),
     ].join(' ')));
@@ -40,6 +41,7 @@ const Dados = (() => {
     const porProjeto = (t, f) => Object.fromEntries((t?.entries || []).map(e => [semJson(e.name), f(e.object)]));
     return {
       versao: r.ref?.target.oid, projetos: json(r.projetos?.text, []), projetosOid: r.projetos?.oid,
+      marcas: json(r.vista?.text, {}).marcas || [],
       frentes: porProjeto(r.frentes, x => json(x?.text, [])),
       estado: porProjeto(r.estado, arquivos), painel: porProjeto(r.painel, x => Object.fromEntries(arquivos(x))),
       respostas: porProjeto(r.respostas, arquivos),
@@ -91,9 +93,30 @@ const Dados = (() => {
   }
   const limpar = d => guardar(saida().filter(i => !(d.respostas[i.projeto] || []).some(([id]) => id === i.id)));
 
+  /* Marcas das frentes ("fora:projeto/frente", "prioridade:projeto/frente"). Ficam no aparelho até o GitHub confirmar. */
+  const mudancas = () => json(localStorage.getItem(VISTA), {});
+  const aplicar = (lista, m) => [...new Set([...lista.filter(k => m[k] !== false), ...Object.keys(m).filter(k => m[k])])].sort();
+  const marcas = d => new Set(aplicar(d.marcas, mudancas()));
+  let relogio, gravandoVista = false;
+  function marcar(k, sim) {
+    localStorage.setItem(VISTA, JSON.stringify({ ...mudancas(), [k]: sim }));
+    clearTimeout(relogio); relogio = setTimeout(() => gravarVista(), 1500);
+  }
+  async function gravarVista(keepalive) {
+    const m = mudancas(); if (gravandoVista || !Object.keys(m).length || !localStorage.getItem(CHAVE)) return;
+    gravandoVista = true;
+    try {
+      let atual = {}, sha;
+      try { const a = await pedir(`/repos/${DONO}/${REPO}/contents/vista.json?ref=${RAMO}`); sha = a.sha; atual = JSON.parse(atob(a.content.replace(/\s/g, ''))); } catch (e) { if (e.status !== 404) throw e; }
+      await gravar('vista.json', { marcas: aplicar(atual.marcas || [], m) }, 'marcas das frentes', { sha, keepalive });
+      const agora = mudancas(); for (const k in m) if (agora[k] === m[k]) delete agora[k];
+      localStorage.setItem(VISTA, JSON.stringify(agora)); aoMudar();
+    } catch { /* fica guardado; a próxima leitura tenta de novo */ } finally { gravandoVista = false; }
+  }
+
   async function novoProjeto(id, nome) {
     const atual = await tudo();
     await gravar('projetos.json', [...atual.projetos, { id, nome }], `projeto ${id}`, { sha: atual.projetosOid });
   }
-  return { CHAVE, versao, tudo, por, tirar, enviar, saida, limpar, novoProjeto, aoMudar: f => { aoMudar = f; } };
+  return { CHAVE, versao, tudo, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, novoProjeto, aoMudar: f => { aoMudar = f; } };
 })();

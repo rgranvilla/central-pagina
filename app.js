@@ -7,13 +7,13 @@ const min = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000
 const hoje = iso => new Date(iso).toDateString() === new Date().toDateString();
 const G = [['wait', 'Esperando você', 'Esperando'], ['run', 'Em andamento', 'Fazendo'], ['queue', 'Na fila', 'Na fila'], ['done', 'Concluídos hoje', 'Feitos']];
 const COR = i => `var(--f${i % 5 + 1})`;
-let D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false;
+let D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true;
 const draft = {};
 
 /* ---------- dos arquivos para a tela ---------- */
 function montar() {
-  J = D.projetos;
-  F = J.flatMap(j => (D.frentes[j.id] || []).map(f => ({ ...f, k: `${j.id}/${f.id}`, j: j.id }))).map((f, i) => ({ ...f, cor: COR(i) }));
+  J = D.projetos; const marcas = Dados.marcas(D);
+  F = J.flatMap(j => (D.frentes[j.id] || []).map(f => ({ ...f, k: `${j.id}/${f.id}`, j: j.id }))).map((f, i) => ({ ...f, cor: COR(i), off: marcas.has('fora:' + f.k), estrela: marcas.has('prioridade:' + f.k) }));
   P = J.flatMap(({ id: j }) => {
     const m = new Map((D.estado[j] || []).map(([id, p]) => [id, { l: [], v: [], ...p, id, j, k: `${j}/${id}`, f: p.f && `${j}/${p.f}`, prim: '' }]));
     const lidas = D.lidas[j] || new Set(), chegou = new Set((D.respostas[j] || []).map(([id]) => id));
@@ -43,7 +43,7 @@ function montar() {
 }
 const fila = v => v.sort((a, b) => a.prim < b.prim ? 1 : a.prim > b.prim ? -1 : b.m - a.m);
 const doDia = p => p.s !== 'done' || hoje(p.l[0]?.[0] || p.criado);
-const V = () => P.filter(p => (cur === 'all' || p.j === cur) && (!fr || p.f === fr) && doDia(p));
+const V = () => P.filter(p => (cur === 'all' || p.j === cur) && (fr ? p.f === fr : soltas(p)) && doDia(p));
 const nome = k => J.find(x => x.id === k)?.nome || k;
 const primeiroQueEspera = () => V().filter(p => p.s === 'wait').sort((a, b) => b.m - a.m)[0]?.k || null;
 /* em "Todos", mostra o primeiro projeto que tem esse painel */
@@ -118,24 +118,63 @@ function sec([k, t]) {
 }
 
 /* ---------- frentes, projetos, ambientes ---------- */
-function frentes() {
-  const v = F.filter(f => cur === 'all' || f.j === cur); if (!v.length) return null;
-  const c = el('section', 'frs'), h = el('h2', '', 'Frentes'), b = el('div', 'panel'); if (fr) h.append(btn('lk', 'Ver todas', () => setF(null))); c.append(h, b);
-  v.forEach(f => {
-    const a = P.filter(p => p.f === f.k), dn = (f.feitos || 0) + a.filter(p => p.s === 'done').length, tt = (f.feitos || 0) + a.length;
-    const w = a.filter(p => p.s === 'wait').length, st = a.filter(p => p.s === 'run' && p.m >= DIA).length;
-    const x = btn('fr', '', () => setF(fr === f.k ? null : f.k)), l = el('span'), n = el('b'), i = el('i', 'fd'), g = el('i', 'pg'), y = el('i');
-    x.id = 'f-' + f.k; x.style.setProperty('--c', f.cor); x.setAttribute('aria-pressed', fr === f.k); n.append(i, f.nome); if (cur === 'all') n.append(el('span', 'pj', nome(f.j)));
-    l.append(n, el('span', 'n', tt ? `${dn} de ${tt}` : 'sem pedidos')); y.style.width = (tt ? dn / tt * 100 : 0) + '%'; g.append(y);
-    x.append(l, g, el('small', w || st ? 'w' : '', w ? w + (w > 1 ? ' esperam você' : ' espera você') + (st ? `, ${st} parado${st > 1 ? 's' : ''}` : '') : st ? `${st} parado${st > 1 ? 's' : ''} há mais de um dia` : !tt ? 'Nada pedido ainda' : dn === tt ? 'Entregue' : a.some(p => p.s === 'run') ? 'Em andamento' : 'Na fila')); b.append(x);
-  });
-  return c;
+const soltas = p => !F.find(f => f.k === p.f)?.off;       // sem frente, ou de frente habilitada
+const dur = m => m < 60 ? `${Math.floor(m)} min` : `${Math.floor(m / 60)} h ${String(Math.floor(m % 60)).padStart(2, '0')}`;
+const etapas = f => (D.painel[f.j]?.etapas?.lista || []).filter(e => e.frente === f.id);
+/* resumo de uma frente: de quem é a vez, o que está rodando e quantos pedidos tem */
+function situacao(f) {
+  const a = P.filter(p => p.f === f.k), conta = s => a.filter(p => p.s === s).length, w = conta('wait'), et = etapas(f).find(e => !e.fim);
+  const vez = w ? ['voce', 'com você'] : et || conta('run') ? ['ia', 'com a IA'] : conta('queue') ? ['', 'na fila'] : ['', 'livre'];
+  const partes = [[w, 'espera você', 'esperam você'], [conta('run'), 'em andamento'], [conta('queue'), 'na fila']].filter(x => x[0]).map(([n, um, v]) => `${n} ${n > 1 && v || um}`);
+  return { w, et, vez, texto: partes.join(' · ') || 'Nenhum pedido aberto' };
 }
-function setF(k) { const o = fr; fr = k; open = primeiroQueEspera(); draw(); $('f-' + (k || o))?.focus(); }
+function frentes() {
+  const c = $('frentes'), v = F.filter(f => cur === 'all' || f.j === cur); c.hidden = !v.length; if (!v.length) return;
+  const on = v.filter(f => !f.off).sort((a, b) => b.estrela - a.estrela), off = v.filter(f => f.off), p = el('div', 'panel');
+  const h = btn('fh', '', () => { verF = !verF; frentes(); $('fh').focus(); }), r = el('span', 'fs'); h.id = 'fh'; h.setAttribute('aria-expanded', verF);
+  h.append(el('b', '', 'Frentes'), el('span', 'n', `${on.length} ativa${on.length === 1 ? '' : 's'}`));
+  if (!verF) {
+    on.forEach(f => { const s = situacao(f), x = el('span', 'ch'), i = el('i', 'fd'); i.style.setProperty('--c', f.cor); x.append(i, f.nome); if (s.w) { const e = el('em', '', s.w); e.setAttribute('aria-label', `${s.w} esperando você`); x.append(e); } r.append(x); });
+    if (on.length) h.append(r);
+  }
+  p.append(h);
+  if (verF) {
+    const g = el('div', 'fg'); [...on, ...off].forEach(f => g.append(cartao(f))); p.append(g); const l = linhaDoTempo(on); if (l) p.append(l);
+  }
+  c.replaceChildren(p);
+  if (fr) { const x = el('p', 'so', `Mostrando só: ${F.find(f => f.k === fr)?.nome || ''}`); x.append(btn('lk', 'Ver todas', () => setF(null))); c.append(x); }
+}
+function marcar(f, tipo, sim, aviso) {
+  Dados.marcar(`${tipo}:${f.k}`, sim); if (tipo === 'fora' && sim && fr === f.k) fr = null;
+  montar(); if (!V().some(p => p.k === open)) open = primeiroQueEspera(); draw(); $(`${tipo}-${f.k}`)?.focus(); dizer(aviso);
+}
+function cartao(f) {
+  const s = situacao(f), d = el('div', 'fc' + (f.off ? ' off' : '') + (f.estrela ? ' pri' : '')), x = btn('fr', '', () => setF(fr === f.k ? null : f.k)), t = el('b'), i = el('i', 'fd');
+  x.id = 'f-' + f.k; d.style.setProperty('--fc', f.cor); i.style.setProperty('--c', f.cor); x.setAttribute('aria-pressed', fr === f.k); t.append(i, f.nome); if (cur === 'all' && J.length > 1) t.append(el('span', 'pj', nome(f.j)));
+  x.append(t, el('small', '', s.texto));
+  const e = btn('est', f.estrela ? '★' : '☆', () => marcar(f, 'prioridade', !f.estrela, f.estrela ? `${f.nome}: sem prioridade.` : `${f.nome}: prioridade.`)); e.id = 'prioridade-' + f.k; e.setAttribute('aria-pressed', !!f.estrela); e.setAttribute('aria-label', 'Prioridade: ' + f.nome);
+  const w = btn('sw', '', () => marcar(f, 'fora', !f.off, f.off ? `${f.nome}: habilitada.` : `${f.nome}: desabilitada. Os pedidos dela saíram da tela.`)); w.id = 'fora-' + f.k; w.setAttribute('role', 'switch'); w.setAttribute('aria-checked', !f.off); w.setAttribute('aria-label', 'Mostrar a frente ' + f.nome); w.append(el('i'));
+  d.append(x, el('span', 'vez ' + (f.off ? '' : s.vez[0]), f.off ? 'desabilitada' : s.vez[1]), e, w);
+  if (s.et && !f.off) {
+    const m = (Date.now() - Date.parse(s.et.inicio)) / 60000, z = el('div', 'et'), l = el('span'); l.append(el('span', '', s.et.nome), el('span', 'n', dur(m) + (s.et.previsto ? ` de ${dur(s.et.previsto)}` : ''))); z.append(l);
+    if (s.et.previsto) { const g = el('i', 'pg'), y = el('i'); y.style.width = Math.min(97, m / s.et.previsto * 100) + '%'; g.append(y); z.append(g); } d.append(z);
+  }
+  return d;
+}
+function linhaDoTempo(v) {
+  const zero = new Date().setHours(0, 0, 0, 0), agora = Date.now();
+  const linhas = v.map(f => [f, etapas(f).map(e => [Math.max(zero, Date.parse(e.inicio)), e.fim ? Date.parse(e.fim) : agora, e.nome]).filter(e => e[1] > zero)]).filter(x => x[1].length); if (!linhas.length) return null;
+  const ini = Math.min(...linhas.flatMap(x => x[1].map(e => e[0]))), tot = Math.max(agora - ini, 60000), hora = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const d = el('details', 'lt'); d.open = verT; d.ontoggle = () => { verT = d.open; }; d.append(el('summary', '', 'Linha do tempo de hoje'));
+  linhas.forEach(([f, es]) => { const r = el('div', 'ln'), b = el('div'); b.setAttribute('role', 'img'); b.setAttribute('aria-label', es.map(e => `${e[2]}: ${hora(e[0])} a ${hora(e[1])}`).join('; '));
+    es.forEach(([a, z, n]) => { const i = el('i'); i.title = `${n}: ${hora(a)} a ${hora(z)}`; i.style.left = (a - ini) / tot * 100 + '%'; i.style.width = `max(3px, ${(z - a) / tot * 100}%)`; i.style.setProperty('--c', f.cor); b.append(i); }); r.append(el('span', '', f.nome), b); d.append(r); });
+  const x = el('div', 'ln eixo'), y = el('div'); y.append(el('span', '', hora(ini)), el('span', '', hora(ini + tot / 2)), el('span', '', 'agora ' + hora(agora))); x.append(el('span'), y); d.append(x); return d;
+}
+function setF(k) { const o = fr; fr = k; open = primeiroQueEspera(); draw(); ($('f-' + (k || o)) || $('fh'))?.focus(); }
 function projetos() {
   const b = (k, t) => {
     const x = btn('', t, () => { cur = k; fr = null; envOpen = null; open = primeiroQueEspera(); draw(); const y = $('projs').querySelector('[aria-pressed=true]'); y.focus(); y.scrollIntoView({ block: 'nearest', inline: 'center' }); });
-    const n = P.filter(p => p.s === 'wait' && (k === 'all' || p.j === k)).length; x.setAttribute('aria-pressed', cur === k);
+    const n = P.filter(p => p.s === 'wait' && soltas(p) && (k === 'all' || p.j === k)).length; x.setAttribute('aria-pressed', cur === k);
     if (n) { const e = el('em', '', n); e.setAttribute('aria-label', n + ' esperando você'); x.append(e); } return x;
   };
   $('projs').replaceChildren(b('all', 'Todos'), ...J.map(j => b(j.id, j.nome)));
@@ -173,9 +212,9 @@ function indicadores() {
 
 /* ---------- desenhar sem tirar o foco de quem está escrevendo ---------- */
 function draw() {
-  projetos(); ambientes(); indicadores(); consumo();
+  projetos(); frentes(); ambientes(); indicadores(); consumo();
   const A = el('div'), B = el('div');[[A, 0], [A, 1], [B, 2], [B, 3]].forEach(([c, i]) => { const s = sec(G[i]); if (s) c.append(s); });
-  const f = frentes(); if (f) B.prepend(f); const L = $('lists'); L.className = B.children.length ? '' : 'one'; L.replaceChildren(A, ...(B.children.length ? [B] : []));
+  const L = $('lists'); L.className = B.children.length ? '' : 'one'; L.replaceChildren(A, ...(B.children.length ? [B] : []));
 }
 function redesenhar() {
   if (!D) return;
@@ -218,6 +257,7 @@ async function ler(forcar) {
     } else if (!document.activeElement?.matches('input,textarea,select')) redesenhar();
     estado('Em dia às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
     if (Dados.saida().some(i => i.falhou)) Dados.enviar();
+    Dados.gravarVista();
   } catch (e) {
     if (e.status === 401 || (!D && [403, 404].includes(e.status))) {
       localStorage.removeItem(Dados.CHAVE); D = null; mostrar(false);
@@ -238,6 +278,6 @@ $('sair').onclick = async () => {
   localStorage.removeItem(Dados.CHAVE); D = null; mostrar(false); estado('Chave esquecida neste aparelho.');
 };
 setInterval(() => { if (!document.hidden) ler(); }, 20000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) Dados.enviar(true); else ler(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { Dados.enviar(true); Dados.gravarVista(true); } else ler(); });
 addEventListener('online', () => ler());
 iniciar();
