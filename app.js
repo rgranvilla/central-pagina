@@ -264,7 +264,7 @@ function conversa() {
   const v = falas(j).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
   if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).id);
   const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && m.id > vista).length;
-  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta);
+  c.classList.toggle('aberta', cvAberta);
   const topo = el('div', 'cv-topo'), t = btn('cv-tit', '', () => { cvAberta = !cvAberta; localStorage.setItem(CV_ABERTA, cvAberta ? '1' : '0'); rolar = true; conversa(); $('cv-tit').focus(); });
   t.id = 'cv-tit'; t.setAttribute('aria-expanded', cvAberta); t.append(el('b', '', 'Conversa'));
   if (naoLidas) { const e = el('em', '', naoLidas); e.setAttribute('aria-label', `${naoLidas} nova${naoLidas > 1 ? 's' : ''}`); t.append(e); }

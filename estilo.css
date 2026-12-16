@@ -60,4 +60,3 @@ textarea{resize:vertical}
 .cv-h{display:flex;gap:8px;align-items:baseline;font-size:12px;color:var(--muted)}.cv-m.eu .cv-h{justify-content:flex-end}.cv-h b{font-weight:600;font-size:13px}.cv-m p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .cv-f{display:grid;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}.cv-f textarea{resize:none;min-height:44px;max-height:120px}.cv-bs{display:flex;gap:8px;flex-wrap:wrap}.cv-bs .btn{flex:1;white-space:nowrap;padding:0 10px}
 @media (max-width:720px){.conversa{right:auto;left:16px;bottom:max(16px,env(safe-area-inset-bottom))}.conversa.aberta{left:8px;right:8px;width:auto;bottom:8px;height:min(560px,calc(100vh - 16px));z-index:6}}
-@media (min-width:1100px){body.cv-aberta main{padding-right:448px}}
