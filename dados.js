@@ -35,7 +35,7 @@ const Dados = (() => {
       o('projetos', 'projetos.json', 'oid ' + texto), o('frentes', 'frentes', pasta(texto)),
       o('vista', 'vista.json', texto),
       o('estado', 'estado', dois), o('painel', 'painel', dois), o('respostas', 'respostas', dois),
-      o('lidas', 'lidas', pasta('... on Tree{entries{name}}')), o('conversa', 'conversa', dois),
+      o('lidas', 'lidas', pasta('... on Tree{entries{name}}')), o('conversa', 'conversa', dois), o('audio', 'audio', pasta('... on Tree{entries{name}}')),
     ].join(' ')));
     const arquivos = t => (t?.entries || []).map(e => [semJson(e.name), json(e.object?.text, null)]).filter(e => e[1]);
     const porProjeto = (t, f) => Object.fromEntries((t?.entries || []).map(e => [semJson(e.name), f(e.object)]));
@@ -45,10 +45,17 @@ const Dados = (() => {
       frentes: porProjeto(r.frentes, x => json(x?.text, [])),
       estado: porProjeto(r.estado, arquivos), painel: porProjeto(r.painel, x => Object.fromEntries(arquivos(x))),
       respostas: porProjeto(r.respostas, arquivos), conversa: porProjeto(r.conversa, arquivos),
+      audio: porProjeto(r.audio, x => (x?.entries || []).map(e => e.name)),
       lidas: porProjeto(r.lidas, x => new Set((x?.entries || []).map(e => semJson(e.name)))),
     };
   }
 
+  async function audio(projeto, nome) {
+    const r = await fetch(`${API}/repos/${DONO}/${REPO}/contents/audio/${projeto}/${nome}?ref=${RAMO}`, {
+      cache: 'force-cache', headers: { Authorization: `Bearer ${localStorage.getItem(CHAVE)}`, Accept: 'application/vnd.github.raw' } });
+    if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status });
+    return new Blob([await r.arrayBuffer()], { type: 'audio/mp4' });
+  }
   const gravar = (caminho, conteudo, mensagem, extra = {}) => pedir(`/repos/${DONO}/${REPO}/contents/${caminho}`, {
     method: 'PUT', ...(extra.keepalive ? { keepalive: true } : {}),
     body: JSON.stringify({ message: mensagem, branch: RAMO, content: b64(JSON.stringify(conteudo)), ...(extra.sha ? { sha: extra.sha } : {}) }),
@@ -120,5 +127,5 @@ const Dados = (() => {
     const atual = await tudo();
     await gravar('projetos.json', [...atual.projetos, { id, nome }], `projeto ${id}`, { sha: atual.projetosOid });
   }
-  return { CHAVE, versao, tudo, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, novoProjeto, aoMudar: f => { aoMudar = f; } };
+  return { CHAVE, versao, tudo, audio, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, novoProjeto, aoMudar: f => { aoMudar = f; } };
 })();

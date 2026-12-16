@@ -287,45 +287,58 @@ function conversa() {
 /* ---------- voz: lê em voz alta cada pergunta nova, com uma voz para cada sessão ---------- */
 const quem = de => de ? de[0].toUpperCase() + de.slice(1) : 'A IA';
 const Voz = (() => {
-  const fala = window.speechSynthesis, OUVIDAS = 'central.ouvidas', PREF = { ravel: /luciana/i, satie: /felipe/i };
-  let on = false;
-  const chave = p => `${p.k}|${p.q}`;
-  const ouvidas = () => { try { return new Set(JSON.parse(localStorage.getItem(OUVIDAS)) || []); } catch { return new Set(); } };
-  /* voz preferida pelo nome; sem ela, uma voz em português escolhida pelo nome, com tom diferente se faltarem vozes */
-  function vozDe(de) {
-    const v = fala.getVoices().filter(x => /^pt[-_]BR/i.test(x.lang)); if (!v.length) return [null, 1];
-    const r = de && PREF[de] && v.find(x => PREF[de].test(x.name)); if (r) return [r, 1];
-    const h = [...(de || '')].reduce((a, c) => a + c.charCodeAt(0), 0), i = h % v.length;
-    return [v[i], h % 2 ? 0.85 : 1.1];
+  /* O áudio é gerado no Mac (voz.py: Ravel com a voz Cadu, Satie com a Sara) e fica em audio/PROJETO/.
+     A página só toca o arquivo; o que ainda não tem áudio espera até 3 minutos. */
+  const OUVIDOS = 'central.ouvidos', ESPERA = 180000, som = new Audio();
+  let on = false, tocando = false; const fila = [], pendentes = new Map();
+  const ouvidos = () => { try { return new Set(JSON.parse(localStorage.getItem(OUVIDOS)) || []); } catch { return new Set(); } };
+  const ouvir = nomes => { const o = [...ouvidos(), ...nomes]; localStorage.setItem(OUVIDOS, JSON.stringify([...new Set(o)].slice(-300))); };
+  const hashes = new Map();
+  async function sha(t) {
+    if (!hashes.has(t)) hashes.set(t, [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 10));
+    return hashes.get(t);
   }
-  function falar(texto, de) {
-    const u = new SpeechSynthesisUtterance(texto), [v, tom] = vozDe(de);
-    u.lang = 'pt-BR'; u.pitch = tom; if (v) u.voice = v; fala.speak(u);
+  async function tocar() {
+    if (tocando || !on || !fila.length) return; tocando = true;
+    const [j, n] = fila.shift();
+    try { som.src = URL.createObjectURL(await Dados.audio(j, n)); await som.play(); await new Promise(r => { som.onended = som.onerror = r; }); }
+    catch { /* sem rede ou bloqueado: segue para o próximo */ }
+    finally { if (som.src.startsWith('blob:')) URL.revokeObjectURL(som.src); tocando = false; tocar(); }
   }
-  /* só as perguntas abertas ficam guardadas; com a voz desligada, as novas contam como vistas */
-  /* conversa: guarda a última mensagem vista; com a voz ligada, lê as que vieram das sessões */
-  function falasNovas() {
+  /* o que deveria ter áudio agora: falas das sessões e perguntas que esperam você */
+  async function esperados() {
+    const v = [];
     for (const j of J) {
-      const k = 'central.ouvida-conversa.' + j.id, v = (D.conversa?.[j.id] || []), ultima = localStorage.getItem(k);
-      if (!v.length) continue;
-      if (on && ultima !== null) v.filter(([id, m]) => id > ultima && m.de !== 'ricardo')
-        .forEach(([, m]) => { rolar = true; falar(`${quem(m.de)}${m.para === 'ricardo' ? '' : ' para ' + (m.para === 'todos' ? 'todos' : quem(m.para))}: ${m.texto}`, m.de); });
-      localStorage.setItem(k, v.at(-1)[0]);
+      const k = 'central.ouvida-conversa.' + j.id, c = D.conversa?.[j.id] || [], ultima = localStorage.getItem(k);
+      if (c.length) {
+        if (ultima !== null) c.filter(([id, m]) => id > ultima && m.de !== 'ricardo').forEach(([id]) => { v.push([j.id, id + '.m4a']); rolar = true; });
+        localStorage.setItem(k, c.at(-1)[0]);
+      }
     }
+    for (const p of P.filter(p => p.s === 'wait' && p.q && p.de && soltas(p))) v.push([p.j, `pedido-${p.id}-${await sha(`${p.t}\n${p.q}`)}.m4a`]);
+    return v;
   }
-  function novas() {
-    if (!fala) return; falasNovas();
-    const o = ouvidas(), w = P.filter(p => p.s === 'wait' && p.q && soltas(p));
-    if (on) w.filter(p => !o.has(chave(p))).forEach(p => falar(`${quem(p.de)}, em ${nome(p.j)}: ${p.t}. ${p.q}`, p.de));
-    localStorage.setItem(OUVIDAS, JSON.stringify(w.map(chave)));
+  async function novas() {
+    if (!D) return;
+    const o = ouvidos(), agora = Date.now();
+    for (const [j, n] of await esperados()) if (!o.has(n) && !pendentes.has(n)) pendentes.set(n, [j, agora]);
+    const prontos = [];
+    for (const [n, [j, desde]] of pendentes) {
+      if ((D.audio?.[j] || []).includes(n)) { prontos.push(n); if (on) fila.push([j, n]); pendentes.delete(n); }
+      else if (!on || agora - desde > ESPERA) { prontos.push(n); pendentes.delete(n); }
+    }
+    ouvir(prontos); tocar();
   }
   function botao() {
-    const b = $('voz'); if (!fala) return; b.hidden = false;
+    const b = $('voz'); b.hidden = false;
     b.textContent = on ? 'Voz ligada' : 'Ligar a voz'; b.setAttribute('aria-pressed', on);
-    b.title = on ? 'Lê em voz alta cada pergunta nova. Clique para desligar.' : 'Lê em voz alta cada pergunta nova, com uma voz para cada sessão. Vale enquanto a página estiver aberta.';
+    b.title = on ? 'Fala em voz alta cada mensagem do Ravel e da Satie e cada pergunta nova. Clique para desligar.' : 'Fala em voz alta cada mensagem do Ravel (voz Cadu) e da Satie (voz Sara). Vale enquanto a página estiver aberta.';
   }
-  if (fala) $('voz').onclick = () => {
-    on = !on; fala.cancel(); if (on) { novas(); falar('Voz ligada.'); } botao();
+  $('voz').onclick = async () => {
+    if (on) { on = false; fila.length = 0; som.pause(); botao(); return; }
+    await novas(); pendentes.clear(); on = true;   // o que já existia conta como ouvido
+    { try { som.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; await som.play(); } catch { /* destrava o som neste aparelho */ } }
+    botao();
   };
   botao();
   return { novas, ligada: () => on };
