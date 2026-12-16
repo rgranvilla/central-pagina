@@ -214,7 +214,7 @@ function indicadores() {
 
 /* ---------- desenhar sem tirar o foco de quem está escrevendo ---------- */
 function draw() {
-  projetos(); frentes(); ambientes(); indicadores(); consumo();
+  projetos(); frentes(); ambientes(); indicadores(); consumo(); conversa();
   const A = el('div'), B = el('div');[[A, 0], [B, 1], [B, 2], [B, 3]].forEach(([c, i]) => { const s = sec(G[i]); if (s) c.append(s); });
   const L = $('lists'); L.className = B.children.length ? '' : 'one'; L.replaceChildren(A, ...(B.children.length ? [B] : []));
 }
@@ -246,6 +246,44 @@ $('ask').onsubmit = async e => {
   $('novo').value = ''; document.activeElement.blur(); folha(false); montar(); criar(t, j);
 };
 
+/* ---------- conversa: Ricardo, Ravel e Satie num chat; as sessões leem pela escuta com --nome ---------- */
+const SESSOES = ['ravel', 'satie'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
+let para = 'todos', rolar = true;
+const projDaConversa = () => cur !== 'all' ? cur : J.find(j => D.conversa?.[j.id]?.length)?.id || J[0]?.id;
+function falas(j) {
+  const chegou = new Set((D.conversa?.[j] || []).map(([id]) => id));
+  return [...(D.conversa?.[j] || []).map(([id, m]) => ({ id, ...m })),
+    ...Dados.saida().filter(i => i.projeto === j && i.evento.tipo === 'conversa' && !chegou.has(i.id)).map(i => ({ id: i.id, ...i.evento, de: 'ricardo', pend: !i.foi }))]
+    .sort((a, b) => a.id < b.id ? -1 : 1);
+}
+function conversa() {
+  const c = $('conversa'), j = projDaConversa(); c.hidden = !j; if (!j) return;
+  const v = falas(j).slice(-40), lista = el('div', 'cv-lista'), b = el('div', 'panel cv');
+  lista.setAttribute('role', 'log'); lista.setAttribute('aria-label', 'Mensagens');
+  if (!v.length) lista.append(el('p', 'empty', 'Nenhuma mensagem ainda.'));
+  v.forEach(m => {
+    const eu = m.de === 'ricardo', x = el('div', 'cv-m' + (eu ? ' eu' : '') + (m.pend ? ' pend' : '')), h = el('div', 'cv-h');
+    h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `para ${m.para === 'todos' ? 'todos' : m.para === 'ricardo' ? 'você' : quem(m.para)} · ${m.pend ? 'enviando' : ha(min(m.em))}`));
+    x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); x.append(h, el('p', '', m.texto)); lista.append(x);
+  });
+  const g = el('form', 'cv-f'), s = el('select'), t = el('textarea');
+  s.id = 'cv-para'; s.setAttribute('aria-label', 'Para quem'); [['todos', 'Para os dois'], ...SESSOES.map(n => [n, 'Para ' + quem(n)])].forEach(([k, r]) => s.append(new Option(r, k)));
+  s.value = para; s.onchange = () => { para = s.value; };
+  t.id = 'cv-texto'; t.rows = 1; t.maxLength = 4000; t.placeholder = 'Escreva para o Ravel e a Satie'; t.setAttribute('aria-label', 'Mensagem');
+  t.value = draft.conversa || ''; t.oninput = () => { draft.conversa = t.value; };
+  t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); g.requestSubmit(); } };
+  g.append(s, t, el('button', 'btn go', 'Enviar'));
+  g.onsubmit = e => {
+    e.preventDefault(); const x = t.value.trim(); if (!x) return;
+    if (DOC.test(x)) { dizer('Parece ter CPF, CNPJ ou processo. Isso não vai para a Central.'); return; }
+    delete draft.conversa; rolar = true; Dados.por(j, { tipo: 'conversa', para, texto: x }); montar(); draw(); $('cv-texto').focus();
+  };
+  b.append(lista, g); c.replaceChildren(el('h2', '', 'Conversa'), b);
+  const fim = lista.scrollHeight - lista.clientHeight;
+  if (rolar) { lista.scrollTop = fim; rolar = false; } else lista.scrollTop = Math.min(c._topo ?? fim, fim);
+  lista.onscroll = () => { c._topo = lista.scrollTop; if (lista.scrollTop >= fim - 8) c._topo = undefined; };
+}
+
 /* ---------- voz: lê em voz alta cada pergunta nova, com uma voz para cada sessão ---------- */
 const quem = de => de ? de[0].toUpperCase() + de.slice(1) : 'A IA';
 const Voz = (() => {
@@ -265,8 +303,18 @@ const Voz = (() => {
     u.lang = 'pt-BR'; u.pitch = tom; if (v) u.voice = v; fala.speak(u);
   }
   /* só as perguntas abertas ficam guardadas; com a voz desligada, as novas contam como vistas */
+  /* conversa: guarda a última mensagem vista; com a voz ligada, lê as que vieram das sessões */
+  function falasNovas() {
+    for (const j of J) {
+      const k = 'central.ouvida-conversa.' + j.id, v = (D.conversa?.[j.id] || []), ultima = localStorage.getItem(k);
+      if (!v.length) continue;
+      if (on && ultima !== null) v.filter(([id, m]) => id > ultima && m.de !== 'ricardo')
+        .forEach(([, m]) => { rolar = true; falar(`${quem(m.de)}${m.para === 'ricardo' ? '' : ' para ' + (m.para === 'todos' ? 'todos' : quem(m.para))}: ${m.texto}`, m.de); });
+      localStorage.setItem(k, v.at(-1)[0]);
+    }
+  }
   function novas() {
-    if (!fala) return;
+    if (!fala) return; falasNovas();
     const o = ouvidas(), w = P.filter(p => p.s === 'wait' && p.q && soltas(p));
     if (on) w.filter(p => !o.has(chave(p))).forEach(p => falar(`${quem(p.de)}, em ${nome(p.j)}: ${p.t}. ${p.q}`, p.de));
     localStorage.setItem(OUVIDAS, JSON.stringify(w.map(chave)));

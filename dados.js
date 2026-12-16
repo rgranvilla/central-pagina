@@ -35,7 +35,7 @@ const Dados = (() => {
       o('projetos', 'projetos.json', 'oid ' + texto), o('frentes', 'frentes', pasta(texto)),
       o('vista', 'vista.json', texto),
       o('estado', 'estado', dois), o('painel', 'painel', dois), o('respostas', 'respostas', dois),
-      o('lidas', 'lidas', pasta('... on Tree{entries{name}}')),
+      o('lidas', 'lidas', pasta('... on Tree{entries{name}}')), o('conversa', 'conversa', dois),
     ].join(' ')));
     const arquivos = t => (t?.entries || []).map(e => [semJson(e.name), json(e.object?.text, null)]).filter(e => e[1]);
     const porProjeto = (t, f) => Object.fromEntries((t?.entries || []).map(e => [semJson(e.name), f(e.object)]));
@@ -44,7 +44,7 @@ const Dados = (() => {
       marcas: json(r.vista?.text, {}).marcas || [],
       frentes: porProjeto(r.frentes, x => json(x?.text, [])),
       estado: porProjeto(r.estado, arquivos), painel: porProjeto(r.painel, x => Object.fromEntries(arquivos(x))),
-      respostas: porProjeto(r.respostas, arquivos),
+      respostas: porProjeto(r.respostas, arquivos), conversa: porProjeto(r.conversa, arquivos),
       lidas: porProjeto(r.lidas, x => new Set((x?.entries || []).map(e => semJson(e.name)))),
     };
   }
@@ -78,7 +78,9 @@ const Dados = (() => {
         trocar(id, { indo: true });
         for (let t = 0; ; t++) {
           try {
-            await gravar(`respostas/${i.projeto}/${i.id}.json`, i.evento, `resposta ${i.projeto}/${i.id}`, { keepalive: jaja });
+            const pasta = i.evento.tipo === 'conversa' ? 'conversa' : 'respostas';
+            const { tipo, ...fala } = i.evento;
+            await gravar(`${pasta}/${i.projeto}/${i.id}.json`, pasta === 'conversa' ? fala : i.evento, `${pasta} ${i.projeto}/${i.id}`, { keepalive: jaja });
             break;
           } catch (e) {
             if (e.status === 422) break;               // já tinha chegado
@@ -91,7 +93,7 @@ const Dados = (() => {
       }
     } catch { mudou = true; } finally { enviando = false; if (mudou) aoMudar(); }
   }
-  const limpar = d => guardar(saida().filter(i => !(d.respostas[i.projeto] || []).some(([id]) => id === i.id)));
+  const limpar = d => guardar(saida().filter(i => ![...(d.respostas[i.projeto] || []), ...(d.conversa[i.projeto] || [])].some(([id]) => id === i.id)));
 
   /* Marcas das frentes ("fora:projeto/frente", "prioridade:projeto/frente"). Ficam no aparelho até o GitHub confirmar. */
   const mudancas = () => json(localStorage.getItem(VISTA), {});
