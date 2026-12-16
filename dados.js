@@ -1,0 +1,99 @@
+'use strict';
+/* Leitura e gravação no repositório privado. A página só grava em respostas/ e projetos.json;
+   as sessões gravam em estado/, frentes/, painel/ e lidas/. Assim ninguém sobrescreve ninguém. */
+const Dados = (() => {
+  const DONO = location.hostname.split('.')[0], REPO = 'central', RAMO = 'dados';
+  const CHAVE = 'central.chave', SAIDA = 'central.saida', DESFAZER = 10000;
+  const API = 'https://api.github.com';
+
+  async function pedir(url, opcoes = {}) {
+    const r = await fetch(API + url, {
+      ...opcoes, cache: 'no-store', signal: AbortSignal.timeout(20000),
+      headers: { Authorization: `Bearer ${localStorage.getItem(CHAVE)}`, Accept: 'application/vnd.github+json' },
+    });
+    if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status });
+    return r.json();
+  }
+  async function graphql(query) {
+    const r = await pedir('/graphql', { method: 'POST', body: JSON.stringify({ query }) });
+    if (!r.data || !r.data.repository) throw Object.assign(new Error('sem acesso'), { status: r.errors && r.errors.some(e => e.type === 'RATE_LIMITED') ? 429 : 404 });
+    return r.data.repository;
+  }
+  const b64 = t => { let s = ''; for (const c of new TextEncoder().encode(t)) s += String.fromCharCode(c); return btoa(s); };
+  const json = (t, padrao) => { try { return JSON.parse(t) ?? padrao; } catch { return padrao; } };
+  const semJson = n => n.replace(/\.json$/, '');
+
+  const repo = corpo => `{repository(owner:${JSON.stringify(DONO)},name:"${REPO}"){${corpo}}}`;
+  const versao = async () => (await graphql(repo(`ref(qualifiedName:"refs/heads/${RAMO}"){target{oid}}`))).ref?.target.oid;
+
+  async function tudo() {
+    const texto = '... on Blob{text}', pasta = dentro => `... on Tree{entries{name object{${dentro}}}}`;
+    const o = (nome, caminho, dentro) => `${nome}:object(expression:"${RAMO}:${caminho}"){${dentro}}`;
+    const dois = pasta(pasta(texto));
+    const r = await graphql(repo([
+      `ref(qualifiedName:"refs/heads/${RAMO}"){target{oid}}`,
+      o('projetos', 'projetos.json', 'oid ' + texto), o('frentes', 'frentes', pasta(texto)),
+      o('estado', 'estado', dois), o('painel', 'painel', dois), o('respostas', 'respostas', dois),
+      o('lidas', 'lidas', pasta('... on Tree{entries{name}}')),
+    ].join(' ')));
+    const arquivos = t => (t?.entries || []).map(e => [semJson(e.name), json(e.object?.text, null)]).filter(e => e[1]);
+    const porProjeto = (t, f) => Object.fromEntries((t?.entries || []).map(e => [semJson(e.name), f(e.object)]));
+    return {
+      versao: r.ref?.target.oid, projetos: json(r.projetos?.text, []), projetosOid: r.projetos?.oid,
+      frentes: porProjeto(r.frentes, x => json(x?.text, [])),
+      estado: porProjeto(r.estado, arquivos), painel: porProjeto(r.painel, x => Object.fromEntries(arquivos(x))),
+      respostas: porProjeto(r.respostas, arquivos),
+      lidas: porProjeto(r.lidas, x => new Set((x?.entries || []).map(e => semJson(e.name)))),
+    };
+  }
+
+  const gravar = (caminho, conteudo, mensagem, extra = {}) => pedir(`/repos/${DONO}/${REPO}/contents/${caminho}`, {
+    method: 'PUT', ...(extra.keepalive ? { keepalive: true } : {}),
+    body: JSON.stringify({ message: mensagem, branch: RAMO, content: b64(JSON.stringify(conteudo)), ...(extra.sha ? { sha: extra.sha } : {}) }),
+  });
+
+  /* Caixa de saída: fica no aparelho até o GitHub confirmar. Fechar a página não perde nada. */
+  const saida = () => json(localStorage.getItem(SAIDA), []);
+  const guardar = v => localStorage.setItem(SAIDA, JSON.stringify(v));
+  let enviando = false, aoMudar = () => {};
+  function por(projeto, evento) {
+    const agora = Date.now(), id = `${agora}-${Math.random().toString(36).slice(2, 6)}`;
+    const item = { id, projeto, ate: agora + DESFAZER, evento: { ...evento, em: new Date(agora).toISOString() } };
+    guardar([...saida(), item]);
+    setTimeout(() => enviar(), DESFAZER + 50);
+    return item;
+  }
+  const tirar = id => { const v = saida(), ok = v.some(i => i.id === id && !i.indo); if (ok) guardar(v.filter(i => i.id !== id)); return ok; };
+  const trocar = (id, campos) => guardar(saida().map(i => i.id === id ? { ...i, ...campos } : i));
+  async function enviar(jaja = false) {
+    if (enviando || !localStorage.getItem(CHAVE)) return;
+    enviando = true;
+    let mudou = false;
+    try {
+      for (const { id } of saida()) {
+        const i = saida().find(x => x.id === id);
+        if (!i || i.foi || (!jaja && i.ate > Date.now())) continue;
+        trocar(id, { indo: true });
+        for (let t = 0; ; t++) {
+          try {
+            await gravar(`respostas/${i.projeto}/${i.id}.json`, i.evento, `resposta ${i.projeto}/${i.id}`, { keepalive: jaja });
+            break;
+          } catch (e) {
+            if (e.status === 422) break;               // já tinha chegado
+            if (e.status === 409 && t < 4) { await new Promise(r => setTimeout(r, 600 * (t + 1))); continue; }
+            trocar(id, { indo: false, falhou: true }); throw e;
+          }
+        }
+        // `foi` mantém a resposta na tela até a próxima leitura trazê-la do GitHub
+        trocar(id, { foi: true }); mudou = true;
+      }
+    } catch { mudou = true; } finally { enviando = false; if (mudou) aoMudar(); }
+  }
+  const limpar = d => guardar(saida().filter(i => !(d.respostas[i.projeto] || []).some(([id]) => id === i.id)));
+
+  async function novoProjeto(id, nome) {
+    const atual = await tudo();
+    await gravar('projetos.json', [...atual.projetos, { id, nome }], `projeto ${id}`, { sha: atual.projetosOid });
+  }
+  return { CHAVE, versao, tudo, por, tirar, enviar, saida, limpar, novoProjeto, aoMudar: f => { aoMudar = f; } };
+})();

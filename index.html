@@ -2,30 +2,46 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
 <title>Central</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&family=JetBrains+Mono:wght@400&display=swap">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
 <main>
-  <h1>Central: teste do aviso</h1>
-  <form id="entrar" hidden>
+  <header>
+    <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p></div></div>
+    <form id="ask" hidden>
+      <label for="novo">O que você precisa?</label>
+      <input id="novo" maxlength="500" autocomplete="off">
+      <select id="proj" aria-label="Projeto do pedido"></select>
+      <input id="npn" maxlength="30" autocomplete="off" placeholder="Nome do novo projeto" aria-label="Nome do novo projeto" hidden>
+      <button type="button" class="btn" id="close">Cancelar</button>
+      <button class="btn go">Pedir</button>
+    </form>
+  </header>
+  <form id="entrar" class="panel" hidden>
     <label for="chave">Chave de acesso do GitHub</label>
     <input id="chave" type="password" autocomplete="off" spellcheck="false" required>
-    <p class="nota">Fica guardada só neste aparelho e é enviada só ao GitHub.</p>
-    <button>Entrar</button>
+    <p class="muted small">Fica guardada só neste aparelho e é enviada só ao GitHub.</p>
+    <button class="btn go">Entrar</button>
   </form>
-  <section id="teste" hidden>
-    <label for="projeto">Projeto</label>
-    <select id="projeto"></select>
-    <button id="enviar" type="button">Enviar resposta de teste</button>
-    <button id="sair" type="button" class="leve">Esquecer a chave neste aparelho</button>
-  </section>
-  <p id="estado" role="status" aria-live="polite"></p>
+  <div id="app" hidden>
+    <div class="projs" id="projs" role="group" aria-label="Filtrar por projeto"></div>
+    <div class="env" id="env" hidden></div>
+    <nav class="tiles" id="tiles" aria-label="Resumo"></nav>
+    <section id="s-use" class="use" hidden></section>
+    <div id="lists"></div>
+    <div><button type="button" class="lk" id="sair">Esquecer a chave neste aparelho</button></div>
+  </div>
 </main>
+<button class="btn go fab" id="fab" hidden>Pedir</button>
+<div class="toast" id="toast" hidden><span id="msg" role="status"></span><button id="undo">Desfazer</button></div>
+<script src="dados.js"></script>
 <script src="app.js"></script>
+<script src="cerebro.js"></script>
 </body>
 </html>
