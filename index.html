@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>Central</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main>
+  <h1>Central: teste do aviso</h1>
+  <form id="entrar" hidden>
+    <label for="chave">Chave de acesso do GitHub</label>
+    <input id="chave" type="password" autocomplete="off" spellcheck="false" required>
+    <p class="nota">Fica guardada só neste aparelho e é enviada só ao GitHub.</p>
+    <button>Entrar</button>
+  </form>
+  <section id="teste" hidden>
+    <label for="projeto">Projeto</label>
+    <select id="projeto"></select>
+    <button id="enviar" type="button">Enviar resposta de teste</button>
+    <button id="sair" type="button" class="leve">Esquecer a chave neste aparelho</button>
+  </section>
+  <p id="estado" role="status" aria-live="polite"></p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
