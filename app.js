@@ -396,7 +396,8 @@ $('sair').onclick = async () => {
   if (Dados.saida().some(i => !i.foi)) { dizer('Há resposta ainda não enviada. Tente de novo com conexão.'); return; }
   localStorage.removeItem(Dados.CHAVE); D = null; mostrar(false); estado('Chave esquecida neste aparelho.');
 };
-setInterval(() => { if (!document.hidden || Voz.ligada()) ler(); }, 20000);   // com a voz ligada, segue lendo em outra aba
+let volta = 0;   // com a voz ligada, lê a cada 4 s, inclusive em outra aba; sem ela, a cada 20 s com a aba à vista
+setInterval(() => { volta++; if (Voz.ligada() || (!document.hidden && volta % 5 === 0)) ler(); }, 4000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { Dados.enviar(true); Dados.gravarVista(true); } else ler(); });
 addEventListener('online', () => ler());
 iniciar();
