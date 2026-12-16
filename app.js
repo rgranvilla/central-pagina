@@ -26,9 +26,10 @@ function montar() {
         if (e.tipo !== 'pedido') continue;
         m.set(e.pedido, p = { id: e.pedido, j, k: `${j}/${e.pedido}`, f: e.frente && `${j}/${e.frente}`, s: 'queue', t: e.texto, l: [], v: [], prim: '' });
       }
-      p.rc = rc;
       if (e.tipo === 'primeiro') p.prim = id;
       if (p.v.includes(id)) continue;                     // a sessão já tratou
+      p.rc = rc;
+      if (e.tipo === 'detalhe') p.pediu = true;           // a pergunta continua aberta
       if (e.tipo === 'pedido') p.l = [[e.em, e.origem || 'Pedido recebido'], ...p.l];
       if (e.tipo === 'cancelar') p.s = 'off';
       if (e.tipo === 'resposta') {
@@ -88,7 +89,8 @@ function item(p) {
     const g = btn('btn go', 'Feito', () => responder(p, 'Feito')); g.style.justifySelf = 'start'; d.append(c, g);
   }
   if (p.o?.length) { const o = el('div', 'opts'); p.o.forEach(({ r, c }) => { const x = btn('btn', r, () => responder(p, r)); if (c) x.append(el('small', '', c)); o.append(x); }); d.append(o); }
-  if (p.rc) d.append(el('p', 'rc ' + p.rc, RC[p.rc]));
+  if (p.d) { const x = el('div', 'det'); x.append(el('b', '', 'Detalhes'), el('p', '', p.d)); d.append(x); }
+  if (p.rc) d.append(el('p', 'rc ' + p.rc, (p.pediu ? 'Pedido de detalhes: ' : '') + RC[p.rc]));
   if (p.s !== 'done') {
     const g = el('form', 'rep'), i = el('textarea'), lb = el('label', '', p.o?.length ? 'Ou escreva outra resposta' : 'Escrever sobre este pedido');
     lb.htmlFor = i.id = 'r' + p.k; i.rows = 1; i.maxLength = 8000; i.value = draft[p.k] || ''; i.oninput = () => { draft[p.k] = i.value; };
@@ -97,7 +99,8 @@ function item(p) {
   if (f) d.append(el('p', 'small muted', 'Frente: ' + f.nome));
   const u = el('ul', 'log'); p.l.forEach(([m, x]) => { const l = el('li'); l.append(el('time', '', ha(min(m))), x); u.append(l); }); d.append(u);
   if (p.s !== 'done') {
-    const a = el('div', 'acts');
+    const a = el('div', 'acts'), mais = btn('lk', p.pediu ? 'Detalhes pedidos' : 'Pedir mais detalhes', () => { const x = (draft[p.k] || '').trim(); delete draft[p.k]; agir(p, { tipo: 'detalhe', texto: x }, 'Detalhes pedidos. O pedido continua aberto.'); });
+    mais.disabled = !!p.pediu; a.append(mais);
     if (p.s === 'queue' && fila(V().filter(x => x.s === 'queue'))[0]?.k !== p.k) a.append(btn('lk', 'Fazer primeiro', () => agir(p, { tipo: 'primeiro' }, 'Agora é o primeiro da fila.')));
     a.append(btn('lk', 'Cancelar pedido', () => agir(p, { tipo: 'cancelar' }, 'Pedido cancelado.', false))); d.append(a);
   }
