@@ -248,40 +248,59 @@ $('ask').onsubmit = async e => {
 
 /* ---------- conversa: Ricardo, Ravel e Satie num chat; as sessões leem pela escuta com --nome ---------- */
 const SESSOES = ['ravel', 'satie'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
-let para = 'todos', rolar = true;
+const CV_ABERTA = 'central.conversa.aberta', CV_VISTA = 'central.conversa.vista.';
+let rolar = true, cvAberta = localStorage.getItem(CV_ABERTA) === '1', limparEm = 0;
 const projDaConversa = () => cur !== 'all' ? cur : J.find(j => D.conversa?.[j.id]?.length)?.id || J[0]?.id;
+/* "limpar" guarda até onde a conversa foi limpa (marca no vista.json, vale em todos os aparelhos); nada é apagado */
+const limpaAte = j => [...Dados.marcas(D)].filter(k => k.startsWith(`limpa:${j}:`)).map(k => k.slice(j.length + 7)).sort().at(-1) || '';
 function falas(j) {
-  const chegou = new Set((D.conversa?.[j] || []).map(([id]) => id));
-  return [...(D.conversa?.[j] || []).map(([id, m]) => ({ id, ...m })),
+  const chegou = new Set((D.conversa?.[j] || []).map(([id]) => id)), ate = limpaAte(j);
+  return [...(D.conversa?.[j] || []).map(([id, m]) => ({ id, ...m, de: m.de || 'ricardo' })),
     ...Dados.saida().filter(i => i.projeto === j && i.evento.tipo === 'conversa' && !chegou.has(i.id)).map(i => ({ id: i.id, ...i.evento, de: 'ricardo', pend: !i.foi }))]
-    .sort((a, b) => a.id < b.id ? -1 : 1);
+    .filter(m => m.id > ate).sort((a, b) => a.id < b.id ? -1 : 1);
 }
 function conversa() {
   const c = $('conversa'), j = projDaConversa(); c.hidden = !j; if (!j) return;
-  const v = falas(j).slice(-40), lista = el('div', 'cv-lista'), b = el('div', 'panel cv');
-  lista.setAttribute('role', 'log'); lista.setAttribute('aria-label', 'Mensagens');
+  const v = falas(j).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
+  if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).id);
+  const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && m.id > vista).length;
+  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta);
+  const topo = el('div', 'cv-topo'), t = btn('cv-tit', '', () => { cvAberta = !cvAberta; localStorage.setItem(CV_ABERTA, cvAberta ? '1' : '0'); rolar = true; conversa(); $('cv-tit').focus(); });
+  t.id = 'cv-tit'; t.setAttribute('aria-expanded', cvAberta); t.append(el('b', '', 'Conversa'));
+  if (naoLidas) { const e = el('em', '', naoLidas); e.setAttribute('aria-label', `${naoLidas} nova${naoLidas > 1 ? 's' : ''}`); t.append(e); }
+  { const z = el('span', 'cv-seta', cvAberta ? 'Recolher' : 'Abrir'); t.append(z); } topo.append(t);
+  if (cvAberta && v.length) {
+    const confirmar = Date.now() - limparEm < 5000, l = btn('lk cv-limpar', confirmar ? 'Confirmar limpeza' : 'Limpar', () => {
+      if (Date.now() - limparEm >= 5000) { limparEm = Date.now(); conversa(); $('cv-limpar').focus(); setTimeout(() => { if (Date.now() - limparEm >= 5000) conversa(); }, 5100); return; }
+      limparEm = 0; const velho = [...Dados.marcas(D)].filter(k => k.startsWith(`limpa:${j}:`));
+      velho.forEach(k => Dados.marcar(k, false)); Dados.marcar(`limpa:${j}:${v.at(-1).id}`, true); conversa(); dizer('Conversa limpa. As sessões continuam com o histórico.');
+    });
+    l.id = 'cv-limpar'; l.title = 'Some da tela em todos os aparelhos. Nada é apagado do histórico.'; topo.append(l);
+  }
+  if (!cvAberta) { c.replaceChildren(topo); return; }
+  const lista = el('div', 'cv-lista'); lista.setAttribute('role', 'log'); lista.setAttribute('aria-label', 'Mensagens');
   if (!v.length) lista.append(el('p', 'empty', 'Nenhuma mensagem ainda.'));
   v.forEach(m => {
     const eu = m.de === 'ricardo', x = el('div', 'cv-m' + (eu ? ' eu' : '') + (m.pend ? ' pend' : '')), h = el('div', 'cv-h');
-    h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `para ${m.para === 'todos' ? 'todos' : m.para === 'ricardo' ? 'você' : quem(m.para)} · ${m.pend ? 'enviando' : ha(min(m.em))}`));
+    const alvo = m.para === 'todos' ? 'todos' : m.para === 'ricardo' ? 'você' : quem(m.para);
+    h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend ? 'enviando' : ha(min(m.em))}`));
     x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); x.append(h, el('p', '', m.texto)); lista.append(x);
   });
-  const g = el('form', 'cv-f'), s = el('select'), t = el('textarea');
-  s.id = 'cv-para'; s.setAttribute('aria-label', 'Para quem'); [['todos', 'Para os dois'], ...SESSOES.map(n => [n, 'Para ' + quem(n)])].forEach(([k, r]) => s.append(new Option(r, k)));
-  s.value = para; s.onchange = () => { para = s.value; };
-  t.id = 'cv-texto'; t.rows = 1; t.maxLength = 4000; t.placeholder = 'Escreva para o Ravel e a Satie'; t.setAttribute('aria-label', 'Mensagem');
-  t.value = draft.conversa || ''; t.oninput = () => { draft.conversa = t.value; };
-  t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); g.requestSubmit(); } };
-  g.append(s, t, el('button', 'btn go', 'Enviar'));
-  g.onsubmit = e => {
-    e.preventDefault(); const x = t.value.trim(); if (!x) return;
+  const g = el('form', 'cv-f'), tx = el('textarea'), bs = el('div', 'cv-bs');
+  tx.id = 'cv-texto'; tx.rows = 2; tx.maxLength = 4000; tx.placeholder = 'Escreva uma mensagem'; tx.setAttribute('aria-label', 'Mensagem');
+  tx.value = draft.conversa || ''; tx.oninput = () => { draft.conversa = tx.value; };
+  const enviar = para => {
+    const x = tx.value.trim(); if (!x) { tx.focus(); return; }
     if (DOC.test(x)) { dizer('Parece ter CPF, CNPJ ou processo. Isso não vai para a Central.'); return; }
-    delete draft.conversa; rolar = true; Dados.por(j, { tipo: 'conversa', para, texto: x }); montar(); draw(); $('cv-texto').focus();
+    delete draft.conversa; rolar = true; Dados.por(j, { tipo: 'conversa', de: 'ricardo', para, texto: x }); montar(); draw(); $('cv-texto').focus();
   };
-  b.append(lista, g); c.replaceChildren(el('h2', '', 'Conversa'), b);
+  tx.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar('todos'); } };
+  bs.append(...[['todos', 'Enviar'], ...SESSOES.map(n => [n, 'Enviar ao ' + quem(n)])].map(([k, r]) => { const b = btn('btn' + (k === 'todos' ? ' go' : ''), r, () => enviar(k)); if (k === 'todos') b.title = 'Envia ao Ravel e à Satie (Enter)'; return b; }));
+  g.onsubmit = e => { e.preventDefault(); enviar('todos'); }; g.append(tx, bs);
+  c.replaceChildren(topo, lista, g);
   const fim = lista.scrollHeight - lista.clientHeight;
-  if (rolar) { lista.scrollTop = fim; rolar = false; } else lista.scrollTop = Math.min(c._topo ?? fim, fim);
-  lista.onscroll = () => { c._topo = lista.scrollTop; if (lista.scrollTop >= fim - 8) c._topo = undefined; };
+  if (rolar || v.at(-1)?.id > (c._ultima || '')) { lista.scrollTop = fim; rolar = false; } else lista.scrollTop = Math.min(c._topo ?? fim, fim);
+  c._ultima = v.at(-1)?.id; lista.onscroll = () => { c._topo = lista.scrollTop; if (lista.scrollTop >= fim - 8) c._topo = undefined; };
 }
 
 /* ---------- voz: lê em voz alta cada pergunta nova, com uma voz para cada sessão ---------- */
