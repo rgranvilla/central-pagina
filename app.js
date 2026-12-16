@@ -213,7 +213,7 @@ function indicadores() {
 /* ---------- desenhar sem tirar o foco de quem está escrevendo ---------- */
 function draw() {
   projetos(); frentes(); ambientes(); indicadores(); consumo();
-  const A = el('div'), B = el('div');[[A, 0], [A, 1], [B, 2], [B, 3]].forEach(([c, i]) => { const s = sec(G[i]); if (s) c.append(s); });
+  const A = el('div'), B = el('div');[[A, 0], [B, 1], [B, 2], [B, 3]].forEach(([c, i]) => { const s = sec(G[i]); if (s) c.append(s); });
   const L = $('lists'); L.className = B.children.length ? '' : 'one'; L.replaceChildren(A, ...(B.children.length ? [B] : []));
 }
 function redesenhar() {
