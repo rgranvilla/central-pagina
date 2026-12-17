@@ -6,6 +6,7 @@ const DIA = 1440, ha = m => m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < DIA 
 const min = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)) || 0;
 const hoje = iso => new Date(iso).toDateString() === new Date().toDateString();
 const G = [['wait', 'Esperando você', 'Esperando'], ['run', 'Em andamento', 'Fazendo'], ['queue', 'Na fila', 'Na fila'], ['done', 'Concluídos hoje', 'Feitos']];
+const GERAL = 'geral';                // a frente de quem não tem outra
 const COR = i => `var(--f${i % 5 + 1})`;
 let D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true, abaF = 'dev', fim = null;   // fim: {k, feito, ficou} do formulário de concluir aberto
 const draft = {};
@@ -13,7 +14,7 @@ const draft = {};
 /* ---------- dos arquivos para a tela ---------- */
 function montar() {
   J = D.projetos; const marcas = Dados.marcas(D);
-  F = J.flatMap(j => (D.frentes[j.id] || []).map(f => ({ ...f, k: `${j.id}/${f.id}`, j: j.id }))).map((f, i) => ({ ...f, cor: COR(i), off: marcas.has('fora:' + f.k), estrela: marcas.has('prioridade:' + f.k) }));
+  F = J.flatMap(j => { const v = D.frentes[j.id] || []; return (v.some(f => f.id === GERAL) ? v : [...v, { id: GERAL, nome: 'Geral' }]).map(f => ({ ...f, k: `${j.id}/${f.id}`, j: j.id })); }).map((f, i) => ({ ...f, cor: COR(i), off: marcas.has('fora:' + f.k), estrela: marcas.has('prioridade:' + f.k) }));
   P = J.flatMap(({ id: j }) => {
     const m = new Map((D.estado[j] || []).map(([id, p]) => [id, { l: [], v: [], ...p, id, j, k: `${j}/${id}`, f: p.f && `${j}/${p.f}`, prim: '' }]));
     const lidas = D.lidas[j] || new Set(), chegou = new Set((D.respostas[j] || []).map(([id]) => id));
@@ -37,7 +38,8 @@ function montar() {
         if (p.s === 'wait') { p.s = 'run'; p.q = p.o = p.cmd = p.c = p.link = null; }
       }
     }
-    return [...m.values()].map(p => ({ ...p, l: p.l.slice(0, 3), m: min(p.l[0]?.[0] || p.criado) }))
+    /* sem frente, ou de uma que não existe: Geral */
+    return [...m.values()].map(p => ({ ...p, f: F.some(f => f.k === p.f) ? p.f : `${j}/${GERAL}`, l: p.l.slice(0, 3), m: min(p.l[0]?.[0] || p.criado) }))
       .filter(p => p.s !== 'off');
   });
   Voz.novas();
@@ -68,16 +70,17 @@ function responder(p, x) { x = x.trim(); if (!x) return; delete draft[p.k]; agir
 function criar(t, j, origem) {
   if (fr && F.find(f => f.k === fr)?.j !== j) fr = null;
   const p = { j, id: 'p' + Date.now() }; p.k = `${j}/${p.id}`; open = p.k; if (cur !== 'all') cur = j;
-  agir(p, { tipo: 'pedido', texto: t, ...(fr ? { frente: fr.slice(j.length + 1) } : {}), ...(origem ? { origem } : {}) }, `Pedido criado em ${nome(j)}.`);
+  const frente = fr ? fr.slice(j.length + 1) : GERAL, oculta = F.find(f => f.k === `${j}/${frente}`)?.off;
+  agir(p, { tipo: 'pedido', texto: t, frente, ...(origem ? { origem } : {}) }, `Pedido criado em ${nome(j)}.${oculta ? ' A frente dele está desabilitada: habilite para ver.' : ''}`);
 }
 
 /* ---------- pedido ---------- */
 const RC = { pend: 'Enviando em instantes', falha: 'Sem conexão: será enviada quando ela voltar', sent: 'Enviada, ainda não lida', read: 'Lida pela IA' };
 function item(p) {
   const w = el('div'), ab = open === p.k, b = btn('row', '', () => { open = ab ? null : p.k; draw(); $('b' + p.k).focus(); }), t = el('b'), f = F.find(x => x.k === p.f);
-  if (f) { const i = el('i', 'fd'); i.style.setProperty('--c', f.cor); t.append(i); }
   t.append(p.t); b.id = 'b' + p.k; b.setAttribute('aria-expanded', ab);
   if (cur === 'all') t.append(el('span', 'pj', nome(p.j)));
+  if (f) { const x = el('span', 'pj'), i = el('i', 'fd'); i.style.setProperty('--c', f.cor); x.append(i, f.nome); t.append(x); }
   if (p.de) t.append(el('span', 'pj de', quem(p.de)));
   if (p.s === 'run' && p.m >= DIA) t.append(el('span', 'stuck', 'Parado ' + ha(p.m)));
   b.append(t, el('span', 'n', ha(p.m)), el('span', 'u', p.q || p.l[0]?.[1] || '')); w.append(b);
@@ -98,7 +101,6 @@ function item(p) {
     lb.htmlFor = i.id = 'r' + p.k; i.rows = 1; i.maxLength = 8000; i.value = draft[p.k] || ''; i.oninput = () => { draft[p.k] = i.value; };
     g.append(lb, i, el('button', 'btn', 'Enviar')); g.onsubmit = e => { e.preventDefault(); responder(p, i.value); }; d.append(g);
   }
-  if (f) d.append(el('p', 'small muted', 'Frente: ' + f.nome));
   const u = el('ul', 'log'); p.l.forEach(([m, x]) => { const l = el('li'); l.append(el('time', '', ha(min(m))), x); u.append(l); }); d.append(u);
   if (p.s !== 'done') {
     const a = el('div', 'acts'), mais = btn('lk', p.pediu ? 'Detalhes pedidos' : 'Pedir mais detalhes', () => { const x = (draft[p.k] || '').trim(); delete draft[p.k]; agir(p, { tipo: 'detalhe', texto: x }, 'Detalhes pedidos. O pedido continua aberto.'); });
@@ -120,7 +122,7 @@ function sec([k, t]) {
 }
 
 /* ---------- frentes, projetos, ambientes ---------- */
-const soltas = p => !F.find(f => f.k === p.f)?.off;       // sem frente, ou de frente habilitada
+const soltas = p => !F.find(f => f.k === p.f)?.off;       // de frente habilitada
 const dur = m => m < 60 ? `${Math.floor(m)} min` : `${Math.floor(m / 60)} h ${String(Math.floor(m % 60)).padStart(2, '0')}`;
 const etapas = f => (D.painel[f.j]?.etapas?.lista || []).filter(e => e.frente === f.id);
 /* resumo de uma frente: de quem é a vez, o que está rodando e quantos pedidos tem */
@@ -136,7 +138,7 @@ function frentes() {
   const h = btn('fh', '', () => { verF = !verF; frentes(); $('fh').focus(); }), r = el('span', 'fs'); h.id = 'fh'; h.setAttribute('aria-expanded', verF);
   h.append(el('b', '', 'Frentes'), el('span', 'n', `${on.length} ativa${on.length === 1 ? '' : 's'}`));
   if (!verF) {
-    on.forEach(f => { const s = situacao(f), x = el('span', 'ch'), i = el('i', 'fd'); i.style.setProperty('--c', f.cor); x.append(i, f.nome); if (s.w) { const e = el('em', '', s.w); e.setAttribute('aria-label', `${s.w} esperando você`); x.append(e); } r.append(x); });
+    on.forEach(f => { const s = situacao(f), x = el('span', 'ch'), i = el('i', 'fd'); i.style.setProperty('--c', f.cor); x.append(i, f.id === GERAL && cur === 'all' && J.length > 1 ? `${f.nome} · ${nome(f.j)}` : f.nome); if (s.w) { const e = el('em', '', s.w); e.setAttribute('aria-label', `${s.w} esperando você`); x.append(e); } r.append(x); });
     if (on.length) h.append(r);
   }
   p.append(h);
@@ -175,7 +177,7 @@ function cartao(f) {
     if (s.et.previsto) { const g = el('i', 'pg'), y = el('i'); y.style.width = Math.min(97, m / s.et.previsto * 100) + '%'; g.append(y); z.append(g); } d.append(z);
   }
   if (fim?.k === f.k) d.append(formFim(f, s));
-  else { const b = btn('lk fim', 'Marcar como concluída', () => { fim = { k: f.k, feito: '', ficou: '' }; frentes(); $('fim-feito')?.focus(); }); b.id = 'concluir-' + f.k; d.append(b); }
+  else if (f.id !== GERAL) { const b = btn('lk fim', 'Marcar como concluída', () => { fim = { k: f.k, feito: '', ficou: '' }; frentes(); $('fim-feito')?.focus(); }); b.id = 'concluir-' + f.k; d.append(b); }
   return d;
 }
 /* ---------- concluir e reabrir uma frente ---------- */
