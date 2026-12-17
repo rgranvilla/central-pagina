@@ -1,6 +1,7 @@
 'use strict';
 /* Cérebro 3D em pontos: cinco regiões (frontal, parietal, temporal, occipital, cerebelo) com as cores --f1..--f5.
-   Atividade contínua e aleatória: disparos espontâneos, cascatas pelos vizinhos (casca e interior), período refratário, brilho suave. Canvas puro. */
+   Atividade contínua e aleatória: disparos espontâneos, cascatas pelos vizinhos (casca e interior), período refratário, brilho suave.
+   Eventos raros sorteados a cada 6–12 s: relâmpago, varredura, florescer, eco entre hemisférios. Canvas puro. */
 (()=>{
 function Brain3D(c,{n=900,big=false}={}){
  const x=c.getContext('2d');let sd=7;const r=()=>(sd=sd*16807%2147483647)/2147483647;
@@ -39,17 +40,34 @@ function Brain3D(c,{n=900,big=false}={}){
   if(dark)x.globalCompositeOperation='lighter';
   for(const i of o){const v=N[i],[u,w2,f,dp]=P[i],g=v.g,cl=col[v.k];if(g>.05){x.globalAlpha=g*(dark?.5:.35)*dp;x.fillStyle=cl;x.beginPath();x.arc(u,w2,(2.5+g*6)*f*z*(v.hub?1.6:1),0,7);x.fill()}
    x.globalAlpha=Math.min(1,.28+.6*dp*dp+g*.8);x.fillStyle=cl;x.beginPath();x.arc(u,w2,((v.hub?1.6:.75)+g*1.5)*f*z,0,7);x.fill()}
-  for(const s of W){if(s.f<0||now<s.t0||now>=s.t1)continue;const p=(now-s.t0)/(s.t1-s.t0),a=P[s.f],b=P[s.i];const px=a[0]+(b[0]-a[0])*p,py=a[1]+(b[1]-a[1])*p,dq=(a[3]+b[3])/2;x.fillStyle=col[N[s.f].k];x.globalAlpha=.35*dq;x.beginPath();x.arc(px,py,3.2*z,0,7);x.fill();x.globalAlpha=dq;x.beginPath();x.arc(px,py,1.3*z,0,7);x.fill();x.strokeStyle=x.fillStyle;x.globalAlpha=.6*dq;x.lineWidth=1.1*z;x.beginPath();x.moveTo(a[0]+(b[0]-a[0])*Math.max(0,p-.35),a[1]+(b[1]-a[1])*Math.max(0,p-.35));x.lineTo(px,py);x.stroke()}
+  for(const s of W){if(s.f<0||now<s.t0||now>=s.t1)continue;const p=(now-s.t0)/(s.t1-s.t0),a=P[s.f],b=P[s.i];const px=a[0]+(b[0]-a[0])*p,py=a[1]+(b[1]-a[1])*p,dq=(a[3]+b[3])/2;x.fillStyle=col[N[s.f].k];if(s.b){x.globalAlpha=.5*dq;x.beginPath();x.arc(px,py,6*z,0,7);x.fill();x.fillStyle=dark?'#fff':col[N[s.f].k];x.globalAlpha=dq;x.beginPath();x.arc(px,py,2*z,0,7);x.fill();x.strokeStyle=x.fillStyle;x.lineWidth=2.2*z;x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(px,py);x.stroke();continue}x.globalAlpha=.35*dq;x.beginPath();x.arc(px,py,3.2*z,0,7);x.fill();x.globalAlpha=dq;x.beginPath();x.arc(px,py,1.3*z,0,7);x.fill();x.strokeStyle=x.fillStyle;x.globalAlpha=.6*dq;x.lineWidth=1.1*z;x.beginPath();x.moveTo(a[0]+(b[0]-a[0])*Math.max(0,p-.35),a[1]+(b[1]-a[1])*Math.max(0,p-.35));x.lineTo(px,py);x.stroke()}
   x.globalCompositeOperation='source-over';x.globalAlpha=1}
+
+ /* Eventos raros, por cima da atividade normal. */
+ const FX=[];let nextFx=5000+M()*4000;
+ function path(a,b){const prev=new Map([[a,-1]]),Q=[a];while(Q.length){const i=Q.shift();if(i==b)break;for(const j of A[i])if(!prev.has(j)){prev.set(j,i);Q.push(j)}}if(!prev.has(b))return null;const p=[];for(let i=b;i>=0;i=prev.get(i))p.unshift(i);return p}
+ function bolt(t,a,b){if(a==null){a=Math.floor(M()*N.length);const far=N.map((v,i)=>i).filter(i=>dist(a,i)>1);if(!far.length)return;b=far[Math.floor(M()*far.length)]}
+  const p=path(a,b);if(!p)return;let t0=t;for(let q=1;q<p.length;q++){const t1=t0+28+dist(p[q-1],p[q])*160;W.push({i:p[q],f:p[q-1],t0,t1,a:1,b:1});t0=t1}spike(a,t,1)}
+ function mirror(i){let b=-1,bd=9;N.forEach((v,j)=>{const q=(v.p[0]+N[i].p[0])**2+(v.p[1]-N[i].p[1])**2+(v.p[2]-N[i].p[2])**2;if(q<bd){bd=q;b=j}});return b}
+ const FXK={
+  bolt:t=>bolt(t),
+  sweep:t=>FX.push({k:'sweep',t0:t,dur:1700}),
+  bloom:t=>FX.push({k:'bloom',t0:t,dur:1300,c:Math.floor(M()*N.length)}),
+  twin:t=>{let a;do a=Math.floor(M()*N.length);while(Math.abs(N[a].p[0])<.2);const b=mirror(a);[a,b].forEach(i=>{spike(i,t,1);A[i].forEach(j=>spike(j,t+60,.9))});bolt(t+120,a,b)}};
+ function fx(t,prev){for(const e of FX){const p0=Math.max(0,(prev-e.t0)/e.dur),p1=Math.min(1,(t-e.t0)/e.dur);if(p1<=0)continue;
+   if(e.k=='sweep'){const f0=.95-p0*2.1,f1=.95-p1*2.1;N.forEach(v=>{if(v.p[2]<=f0&&v.p[2]>f1){v.h=Math.max(v.h,.6+M()*.3);if(M()<.05)spike(N.indexOf(v),t,.8)}})}
+   else{const r0=p0*1.2,r1=p1*1.2;N.forEach((v,i)=>{const q=dist(e.c,i);if(q>=r0&&q<r1){v.h=Math.max(v.h,1-p1*.5);if(M()<.04)spike(i,t,.9)}})}}
+  for(let q=FX.length-1;q>=0;q--)if(t>FX[q].t0+FX[q].dur)FX.splice(q,1);
+  if(t>nextFx){const ks=Object.keys(FXK);FXK[ks[Math.floor(M()*ks.length)]](t);nextFx=t+6000+M()*6000}}
  function tick(t){requestAnimationFrame(tick);if(!on||document.hidden||t-last<30)return;const dt=Math.min((t-last)/1000,.1);last=t;
   if(still.matches){paint(0);return}
   if(!drag)ry+=dt*vy;if(t>next){next=t+2000;theme()}
   let s=N.length*.016*dt;while(M()<s){spike(Math.floor(M()*N.length),t,.3+M()*.5);s--}
-  W=W.filter(p=>{if(t>=p.t1){spike(p.i,t,p.a);return false}return true});
+  fx(t,t-dt*1000);W=W.filter(p=>{if(t>=p.t1){spike(p.i,t,p.a);return false}return true});
   const k=Math.exp(-dt*2.1),u=Math.min(1,dt*14);N.forEach(v=>{v.h*=k;v.g+=(v.h-v.g)*u;v.ex+=((1-v.ex)*.15+(M()-.5)*.25)*dt});paint(t)}
  c.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,ry,rx];c.setPointerCapture(e.pointerId)});
  c.addEventListener('pointermove',e=>{if(!drag)return;ry=drag[2]+(e.clientX-drag[0])*.01;rx=Math.max(-1.2,Math.min(.8,drag[3]+(e.clientY-drag[1])*.01))});
  c.addEventListener('pointerup',()=>drag=null);
  N.forEach(v=>v.h=M()*.25);new IntersectionObserver(e=>on=e[0].isIntersecting).observe(c);theme();requestAnimationFrame(tick);
- return{fire:k=>fire(k,performance.now()),nodes:N.length,links:L.length}}
+ return{fx:k=>FXK[k](performance.now()),fire:k=>fire(k,performance.now()),nodes:N.length,links:L.length}}
 Brain3D(document.getElementById('brain'),{n:1400})})();
