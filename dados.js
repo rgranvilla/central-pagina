@@ -1,6 +1,7 @@
 'use strict';
-/* Leitura e gravação no repositório privado. A página só grava em respostas/ e projetos.json;
-   as sessões gravam em estado/, frentes/, painel/ e lidas/. Assim ninguém sobrescreve ninguém. */
+/* Leitura e gravação no repositório privado. A página grava em respostas/, conversa/, vista.json e projetos.json;
+   as sessões gravam em estado/, painel/ e lidas/. frentes/ é dos dois: a página só muda o `fim` (concluir e
+   reabrir), sempre com o sha lido na hora, e repete se outra gravação passar na frente. */
 const Dados = (() => {
   const DONO = location.hostname.split('.')[0], REPO = 'central', RAMO = 'dados';
   const CHAVE = 'central.chave', SAIDA = 'central.saida', VISTA = 'central.vista', DESFAZER = 10000;
@@ -130,9 +131,22 @@ const Dados = (() => {
     } catch { /* fica guardado; a próxima leitura tenta de novo */ } finally { gravandoVista = false; }
   }
 
+  /* concluir (fim = {em, feito, ficou}) ou reabrir (fim = null) uma frente */
+  async function concluirFrente(projeto, id, fim) {
+    const caminho = `frentes/${projeto}.json`;
+    for (let t = 0; ; t++) {
+      const a = await pedir(`/repos/${DONO}/${REPO}/contents/${caminho}?ref=${RAMO}`);
+      const v = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(a.content.replace(/\s/g, '')), c => c.charCodeAt(0))));
+      const f = v.find(x => x.id === id); if (!f) throw new Error('frente não existe');
+      if (fim) f.fim = fim; else delete f.fim;
+      try { await gravar(caminho, v, `${fim ? 'concluída' : 'reaberta'} ${projeto}/${id}`, { sha: a.sha }); return; }
+      catch (e) { if (![409, 422].includes(e.status) || t >= 4) throw e; await new Promise(r => setTimeout(r, 600 * (t + 1))); }
+    }
+  }
+
   async function novoProjeto(id, nome) {
     const atual = await tudo();
     await gravar('projetos.json', [...atual.projetos, { id, nome }], `projeto ${id}`, { sha: atual.projetosOid });
   }
-  return { CHAVE, versao, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, novoProjeto, aoMudar: f => { aoMudar = f; } };
+  return { CHAVE, versao, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, concluirFrente, novoProjeto, aoMudar: f => { aoMudar = f; } };
 })();

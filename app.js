@@ -7,7 +7,7 @@ const min = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000
 const hoje = iso => new Date(iso).toDateString() === new Date().toDateString();
 const G = [['wait', 'Esperando você', 'Esperando'], ['run', 'Em andamento', 'Fazendo'], ['queue', 'Na fila', 'Na fila'], ['done', 'Concluídos hoje', 'Feitos']];
 const COR = i => `var(--f${i % 5 + 1})`;
-let D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true;
+let D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true, fim = null;   // fim: {k, feito, ficou} do formulário de concluir aberto
 const draft = {};
 
 /* ---------- dos arquivos para a tela ---------- */
@@ -132,7 +132,7 @@ function situacao(f) {
 }
 function frentes() {
   const c = $('frentes'), v = F.filter(f => cur === 'all' || f.j === cur); c.hidden = !v.length; if (!v.length) return;
-  const on = v.filter(f => !f.off).sort((a, b) => b.estrela - a.estrela), off = v.filter(f => f.off), p = el('div', 'panel');
+  const vivas = v.filter(f => !f.fim), on = vivas.filter(f => !f.off).sort((a, b) => b.estrela - a.estrela), off = vivas.filter(f => f.off), feitas = v.filter(f => f.fim), p = el('div', 'panel');
   const h = btn('fh', '', () => { verF = !verF; frentes(); $('fh').focus(); }), r = el('span', 'fs'); h.id = 'fh'; h.setAttribute('aria-expanded', verF);
   h.append(el('b', '', 'Frentes'), el('span', 'n', `${on.length} ativa${on.length === 1 ? '' : 's'}`));
   if (!verF) {
@@ -142,6 +142,7 @@ function frentes() {
   p.append(h);
   if (verF) {
     const g = el('div', 'fg'); [...on, ...off].forEach(f => g.append(cartao(f))); p.append(g); const l = linhaDoTempo(on); if (l) p.append(l);
+    if (feitas.length) p.append(concluidas(feitas));
   }
   c.replaceChildren(p);
   if (fr) { const x = el('p', 'so', `Mostrando só: ${F.find(f => f.k === fr)?.nome || ''}`); x.append(btn('lk', 'Ver todas', () => setF(null))); c.append(x); }
@@ -161,6 +162,37 @@ function cartao(f) {
     const m = (Date.now() - Date.parse(s.et.inicio)) / 60000, z = el('div', 'et'), l = el('span'); l.append(el('span', '', s.et.nome), el('span', 'n', dur(m) + (s.et.previsto ? ` de ${dur(s.et.previsto)}` : ''))); z.append(l);
     if (s.et.previsto) { const g = el('i', 'pg'), y = el('i'); y.style.width = Math.min(97, m / s.et.previsto * 100) + '%'; g.append(y); z.append(g); } d.append(z);
   }
+  if (fim?.k === f.k) d.append(formFim(f, s));
+  else { const b = btn('lk fim', 'Marcar como concluída', () => { fim = { k: f.k, feito: '', ficou: '' }; frentes(); $('fim-feito')?.focus(); }); b.id = 'concluir-' + f.k; d.append(b); }
+  return d;
+}
+/* ---------- concluir e reabrir uma frente ---------- */
+const quando = iso => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+function formFim(f, s) {
+  const g = el('form', 'ff'), campo = (k, rot, dica) => { const l = el('label', '', rot), t = el('textarea'); t.id = l.htmlFor = 'fim-' + k; t.maxLength = 300; t.rows = 2; t.placeholder = dica; t.value = fim[k]; t.oninput = () => { fim[k] = t.value; }; return [l, t]; };
+  g.append(...campo('feito', 'O que foi feito', 'Em uma ou duas frases'), ...campo('ficou', 'Como ficou', 'O estado em que a frente termina e o que sobrou, se sobrou'));
+  const a = P.filter(p => p.f === f.k && !['done', 'off'].includes(p.s)).length; if (a) g.append(el('p', 'small aviso', `${a} pedido${a > 1 ? 's' : ''} desta frente ainda aberto${a > 1 ? 's' : ''}. Eles continuam na tela.`));
+  const bs = el('div', 'acts'), ok = el('button', 'btn go', 'Concluir'); bs.append(ok, btn('btn', 'Cancelar', () => { fim = null; frentes(); $('concluir-' + f.k)?.focus(); })); g.append(bs);
+  g.onsubmit = async ev => {
+    ev.preventDefault(); const feito = fim.feito.trim(), ficou = fim.ficou.trim();
+    if (!feito || !ficou) { dizer('Escreva o que foi feito e como ficou.'); $(feito ? 'fim-ficou' : 'fim-feito').focus(); return; }
+    if (DOC.test(feito + ' ' + ficou)) { dizer('Parece ter CPF, CNPJ ou processo. Isso não vai para a Central.'); return; }
+    ok.disabled = true; ok.textContent = 'Gravando…';
+    try { await Dados.concluirFrente(f.j, f.id, { em: new Date().toISOString(), feito, ficou, de: 'ricardo' }); fim = null; if (fr === f.k) fr = null; dizer(`${f.nome}: concluída.`); await ler(true); $("fh")?.focus(); }
+    catch { ok.disabled = false; ok.textContent = 'Concluir'; dizer('Não consegui gravar. Tente de novo.'); }
+  };
+  return g;
+}
+function concluidas(v) {
+  const d = el('details', 'fz'); d.append(el('summary', '', `Concluídas (${v.length})`));
+  [...v].sort((a, b) => a.fim.em < b.fim.em ? 1 : -1).forEach(f => {
+    const x = el('div', 'fzi'), t = el('b'), i = el('i', 'fd'), dl = el('dl'); i.style.setProperty('--c', f.cor); t.append(i, f.nome);
+    if (cur === 'all' && J.length > 1) t.append(el('span', 'pj', nome(f.j)));
+    t.append(el('span', 'n', ` em ${quando(f.fim.em)}${f.fim.de ? ' · ' + f.fim.de : ''}`));
+    dl.append(el('dt', '', 'O que foi feito'), el('dd', '', f.fim.feito || '–'), el('dt', '', 'Como ficou'), el('dd', '', f.fim.ficou || '–'));
+    const r = btn('lk', 'Reabrir', async () => { r.disabled = true; try { await Dados.concluirFrente(f.j, f.id, null); dizer(`${f.nome}: reaberta.`); await ler(true); } catch { r.disabled = false; dizer('Não consegui gravar. Tente de novo.'); } });
+    r.setAttribute('aria-label', 'Reabrir ' + f.nome); x.append(t, dl, r); d.append(x);
+  });
   return d;
 }
 function linhaDoTempo(v) {
