@@ -14,9 +14,13 @@ function Brain3D(c,{n=900,big=false}={}){
   for(const h of[-1,1]){const e=Math.min(E(p,h*.33,.08,0,.37,.55,.84),E(p,h*.38,-.2,.12,.2,.2,.46));
    if(e<1+gy(p)&&(e>.74||r()<.55)){if(Y<-.33&&Z<-.2)return -1;return Z>.32?0:(Y<-.06&&Z>-.32)?2:Z<-.42?3:1}}
   return -1}
+ /* Grade espacial: cada ponto só é comparado com os das células vizinhas (antes, com todos). */
+ const G=new Map(),CS=.18,ck=(u,v,w)=>u+','+v+','+w,d2=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
+ const por=(i,p)=>{const k=ck(...p.map(z=>Math.floor(z/CS)));(G.get(k)||G.set(k,[]).get(k)).push(i)};
+ const perto=p=>{const[u,v,w]=p.map(z=>Math.floor(z/CS)),o=[];for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(let c=-1;c<2;c++){const l=G.get(ck(u+a,v+b,w+c));if(l)o.push(...l)}return o};
  n=Math.round(n*1.5);const N=[];for(let t=0;t<90000&&N.length<n;t++){const p=[r()*1.6-.8,r()*1.6-.9,r()*2-1],k=region(p);if(k<0)continue;
-  if(N.some(q=>(q.p[0]-p[0])**2+(q.p[1]-p[1])**2+(q.p[2]-p[2])**2<.0021))continue;N.push({p,k,g:0,a:r()*6})}
- const A=N.map(()=>[]),L=[];N.forEach((a,i)=>{N.map((b,j)=>[(a.p[0]-b.p[0])**2+(a.p[1]-b.p[1])**2+(a.p[2]-b.p[2])**2,j]).filter(([d,j])=>j!=i&&d<.03).sort((u,v)=>u[0]-v[0]).slice(0,3).forEach(([,j])=>{if(!A[i].includes(j)){A[i].push(j);A[j].push(i);L.push([i,j])}})});
+  if(perto(p).some(i=>d2(N[i].p,p)<.0021))continue;por(N.length,p);N.push({p,k,g:0,a:r()*6})}
+ const A=N.map(()=>[]),L=[];N.forEach((a,i)=>{perto(a.p).sort((u,v)=>u-v).map(j=>[d2(a.p,N[j].p),j]).filter(([d,j])=>j!=i&&d<.03).sort((u,v)=>u[0]-v[0]).slice(0,3).forEach(([,j])=>{if(!A[i].includes(j)){A[i].push(j);A[j].push(i);L.push([i,j])}})});
  const deep=N.map((v,i)=>[v,i]).filter(([v])=>E(v.p,Math.sign(v.p[0])*.33,.08,0,.37,.55,.84)<.6||E(v.p,0,.02,-.05,.34,.1,.5)<1).map(([,i])=>i);for(let t=0;t<deep.length*.35;t++){const i=deep[Math.floor(r()*deep.length)],j=deep[Math.floor(r()*deep.length)],q=(N[i].p[0]-N[j].p[0])**2+(N[i].p[1]-N[j].p[1])**2+(N[i].p[2]-N[j].p[2])**2;if(i!=j&&q>.04&&q<.25&&!A[i].includes(j)){A[i].push(j);A[j].push(i);L.push([i,j])}}
  const hub=[0,1,2,3,4].map(k=>{const m=N.filter(v=>v.k==k),cx=m.reduce((s,v)=>s+v.p[0],0)/m.length,cy=m.reduce((s,v)=>s+v.p[1],0)/m.length,cz=m.reduce((s,v)=>s+v.p[2],0)/m.length;
   let b=-1,bd=9;N.forEach((v,i)=>{if(v.k!=k||v.p[0]<0)return;const d=(v.p[0]-cx-.3)**2+(v.p[1]-cy)**2+(v.p[2]-cz)**2;if(d<bd){bd=d;b=i}});N[b].hub=1;return b});

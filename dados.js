@@ -72,7 +72,7 @@ const Dados = (() => {
   /* Caixa de saída: fica no aparelho até o GitHub confirmar. Fechar a página não perde nada. */
   const saida = () => json(localStorage.getItem(SAIDA), []);
   const guardar = v => localStorage.setItem(SAIDA, JSON.stringify(v));
-  let enviando = false, aoMudar = () => {};
+  let enviando = false, aoMudar = () => {}, espera = 0;  // espera: intervalo da próxima tentativa depois de uma falha (4 s, 8 s… até 60 s)
   function por(projeto, evento) {
     const agora = Date.now(), id = `${agora}-${Math.random().toString(36).slice(2, 6)}`;
     const item = { id, projeto, ate: agora + DESFAZER, evento: { ...evento, em: new Date(agora).toISOString() } };
@@ -99,14 +99,18 @@ const Dados = (() => {
             break;
           } catch (e) {
             if (e.status === 422) break;               // já tinha chegado
-            if (e.status === 409 && t < 4) { await new Promise(r => setTimeout(r, 600 * (t + 1))); continue; }
+            if (e.status === 409 && t < 8) { await new Promise(r => setTimeout(r, 600 * (t + 1) + Math.random() * 400)); continue; }  // outra gravação ao mesmo tempo
             trocar(id, { indo: false, falhou: true }); throw e;
           }
         }
         // `foi` mantém a resposta na tela até a próxima leitura trazê-la do GitHub
         trocar(id, { foi: true }); mudou = true;
       }
-    } catch { mudou = true; } finally { enviando = false; if (mudou) aoMudar(); }
+      espera = 0;
+    } catch {
+      mudou = true; espera = Math.min(60000, espera ? espera * 2 : 4000);
+      setTimeout(() => enviar(), espera);   // não espera a próxima leitura: tenta de novo sozinha
+    } finally { enviando = false; if (mudou) aoMudar(); }
   }
   const limpar = d => guardar(saida().filter(i => ![...(d.respostas[i.projeto] || []), ...(d.conversa[i.projeto] || [])].some(([id]) => id === i.id)));
 
