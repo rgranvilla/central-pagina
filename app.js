@@ -7,7 +7,7 @@ const min = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000
 const hoje = iso => new Date(iso).toDateString() === new Date().toDateString();
 const G = [['wait', 'Esperando você', 'Esperando'], ['run', 'Em andamento', 'Fazendo'], ['queue', 'Na fila', 'Na fila'], ['done', 'Concluídos hoje', 'Feitos']];
 const COR = i => `var(--f${i % 5 + 1})`;
-let D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true, fim = null;   // fim: {k, feito, ficou} do formulário de concluir aberto
+let D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true, abaF = 'dev', fim = null;   // fim: {k, feito, ficou} do formulário de concluir aberto
 const draft = {};
 
 /* ---------- dos arquivos para a tela ---------- */
@@ -141,8 +141,20 @@ function frentes() {
   }
   p.append(h);
   if (verF) {
-    const g = el('div', 'fg'); [...on, ...off].forEach(f => g.append(cartao(f))); p.append(g); const l = linhaDoTempo(on); if (l) p.append(l);
-    if (feitas.length) p.append(concluidas(feitas));
+    /* abas: Em desenvolvimento (habilitadas e desabilitadas) e Concluídas */
+    const abas = [['dev', `Em desenvolvimento (${on.length + off.length})`], ['fim', `Concluídas (${feitas.length})`]], tl = el('div', 'abas'), pn = el('div', 'aba');
+    tl.setAttribute('role', 'tablist'); tl.setAttribute('aria-label', 'Frentes'); pn.id = 'aba-painel'; pn.setAttribute('role', 'tabpanel'); pn.tabIndex = 0;
+    abas.forEach(([k, t], i) => {
+      const b = btn('ab', t, () => { abaF = k; frentes(); $('aba-' + k).focus(); }); b.id = 'aba-' + k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', abaF === k); b.setAttribute('aria-controls', 'aba-painel'); b.tabIndex = abaF === k ? 0 : -1;
+      b.onkeydown = e => { const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (n) { e.preventDefault(); abaF = abas[(i + n + abas.length) % abas.length][0]; frentes(); $('aba-' + abaF).focus(); } };
+      tl.append(b);
+    });
+    pn.setAttribute('aria-labelledby', 'aba-' + abaF);
+    if (abaF === 'dev') {
+      if (on.length + off.length) { const g = el('div', 'fg'); [...on, ...off].forEach(f => g.append(cartao(f))); pn.append(g); const l = linhaDoTempo(on); if (l) pn.append(l); }
+      else pn.append(el('p', 'muted vazio', 'Nenhuma frente em desenvolvimento.'));
+    } else pn.append(feitas.length ? concluidas(feitas) : el('p', 'muted vazio', 'Nenhuma frente concluída ainda.'));
+    p.append(tl, pn);
   }
   c.replaceChildren(p);
   if (fr) { const x = el('p', 'so', `Mostrando só: ${F.find(f => f.k === fr)?.nome || ''}`); x.append(btn('lk', 'Ver todas', () => setF(null))); c.append(x); }
@@ -184,7 +196,7 @@ function formFim(f, s) {
   return g;
 }
 function concluidas(v) {
-  const d = el('details', 'fz'); d.append(el('summary', '', `Concluídas (${v.length})`));
+  const d = el('div', 'fz');
   [...v].sort((a, b) => a.fim.em < b.fim.em ? 1 : -1).forEach(f => {
     const x = el('div', 'fzi'), t = el('b'), i = el('i', 'fd'), dl = el('dl'); i.style.setProperty('--c', f.cor); t.append(i, f.nome);
     if (cur === 'all' && J.length > 1) t.append(el('span', 'pj', nome(f.j)));
