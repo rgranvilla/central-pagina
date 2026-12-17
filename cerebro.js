@@ -1,18 +1,55 @@
 'use strict';
-/* Cérebro em grafo: cada região é um grupo de pontos em volta de um centro, com a cor de uma frente. */
-(()=>{const c=document.getElementById('brain'),x=c.getContext('2d'),W=150,H=118;let sd=11;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
-const B=[[60,50,48,36],[96,54,42,36],[38,60,29,23],[109,86,22,14],[88,97,8,16]],ins=(a,b,k)=>B.some(([u,v,r,s])=>((a-u)/(r*k))**2+((b-v)/(s*k))**2<1);
-const K=[[35,48],[71,34],[112,47],[68,72],[106,87]].map(([a,b],i)=>({x:a,y:b,k:i,g:.5,hub:1,a:rnd()*6})),N=[...K];
-for(let i=0;i<9000;i++){const a=rnd()*W,b=rnd()*H;if(!ins(a,b,.98))continue;const d=K.map((h,k)=>[Math.hypot(h.x-a,h.y-b),k]).sort((p,q)=>p[0]-q[0]);if(d[1][0]-d[0][0]<3.2||d[0][0]<5||!N.every(n=>Math.hypot(n.x-a,n.y-b)>3.7))continue;N.push({x:a,y:b,k:d[0][1],g:0,a:rnd()*6,r:.55+rnd()*.55})}
-const X=[[0,1],[1,2],[0,3],[1,3],[3,4],[2,4]],Y=[];for(let i=0;i<34;i++){const a=5+Math.floor(rnd()*(N.length-5)),b=5+Math.floor(rnd()*(N.length-5));if(N[a].k!=N[b].k&&Math.hypot(N[a].x-N[b].x,N[a].y-N[b].y)<48)Y.push([a,b])}
-let S=[],col=[],last=0,next=0,on=true;const theme=()=>{const s=getComputedStyle(document.documentElement);col=[1,2,3,4,5].map(i=>s.getPropertyValue('--f'+i).trim())},still=matchMedia('(prefers-reduced-motion:reduce)');
-const pos=(n,t)=>[n.x+Math.sin(t/1700+n.a)*.8,n.y+Math.cos(t/2100+n.a*2)*.8];
-function paint(t){const d=devicePixelRatio||1,w=c.clientWidth||W;if(c.width!=Math.round(w*d)){c.width=Math.round(w*d);c.height=Math.round(w*d*H/W)}const k=c.width/W,q=N.map(n=>pos(n,t));x.setTransform(k,0,0,k,0,0);x.clearRect(0,0,W,H);
- const ln=(a,b,al,wd)=>{x.globalAlpha=al;x.lineWidth=wd;x.strokeStyle=col[N[a].k];x.beginPath();x.moveTo(...q[a]);x.lineTo(...q[b]);x.stroke()};
- N.forEach((n,i)=>{if(!n.hub)ln(n.k,i,.1+n.g*.45,.3+n.g*.3)});Y.forEach(([a,b])=>ln(a,b,.16+Math.min(N[a].g,N[b].g)*.5,.35));X.forEach(([a,b])=>ln(a,b,.3,.5));
- const dot=(u,v,r,al,cl)=>{x.globalAlpha=al;x.fillStyle=cl;x.beginPath();x.arc(u,v,r,0,7);x.fill()};
- N.forEach((n,i)=>{const [u,v]=q[i],cl=col[n.k];if(n.hub){dot(u,v,4.5+n.g*3.5,.12+n.g*.18,cl);dot(u,v,2.5+n.g*.6,1,cl)}else{if(n.g>.2)dot(u,v,n.r+1.5,n.g*.28,cl);dot(u,v,n.r+n.g*.5,.38+n.g*.62,cl)}});
- S.forEach(s=>{const a=q[s.a],b=q[s.b];dot(a[0]+(b[0]-a[0])*s.p,a[1]+(b[1]-a[1])*s.p,.9,1,col[N[s.a].k])})}
-function fire(h,hop){N[h].g=1;N.forEach((n,i)=>{if(!n.hub&&n.k==h&&Math.random()<.45)S.push({a:h,b:i,p:0,v:1.6+Math.random()*1.6})});if(hop>0){const o=X.filter(e=>e.includes(h)),e=o[Math.floor(Math.random()*o.length)];S.push({a:h,b:e[0]==h?e[1]:e[0],p:0,v:1.3,hop})}}
-function tick(t){requestAnimationFrame(tick);if(!on||still.matches||document.hidden||t-last<33||!c.clientWidth)return;const dt=Math.min((t-last)/1000,.1);last=t;if(t>next){fire(Math.floor(Math.random()*5),2);next=t+1500+Math.random()*1300;theme()}N.forEach(n=>n.g*=Math.exp(-dt*(n.hub?.9:1.3)));S=S.filter(s=>{s.p+=dt*s.v;if(s.p<1)return true;if(s.hop)fire(s.b,s.hop-1);else N[s.b].g=1;return false});paint(t)}
-new IntersectionObserver(e=>on=e[0].isIntersecting).observe(c);theme();N.forEach((n,i)=>{if(!n.hub)n.g=[.7,.1,.45,.2,.6][n.k]*(i%3?1:.2)});paint(0);still.addEventListener('change',()=>paint(0));requestAnimationFrame(tick)})();
+/* Cérebro 3D em pontos: cinco regiões (frontal, parietal, temporal, occipital, cerebelo) com as cores --f1..--f5.
+   Atividade contínua e aleatória: disparos espontâneos, cascatas pelos vizinhos (casca e interior), período refratário, brilho suave. Canvas puro. */
+(()=>{
+function Brain3D(c,{n=900,big=false}={}){
+ const x=c.getContext('2d');let sd=7;const r=()=>(sd=sd*16807%2147483647)/2147483647;
+ const E=(p,cx,cy,cz,a,b,d)=>((p[0]-cx)/a)**2+((p[1]-cy)/b)**2+((p[2]-cz)/d)**2;
+ const gy=p=>.07*Math.sin(13*p[0]+1)*Math.sin(11*p[1]+2)*Math.sin(12*p[2]);
+ function region(p){const[X,Y,Z]=p;
+  for(const h of[-1,1])if(E(p,h*.21,-.43,-.56,.25,.16,.24)<1)return 4;
+  if(E(p,0,-.58,-.2,.09,.26,.09)<1)return 4;
+  const cc=E(p,0,.02,-.05,.34,.1,.5)<1;if(Math.abs(X)<.035&&!cc)return -1;
+  for(const h of[-1,1]){const e=Math.min(E(p,h*.33,.08,0,.37,.55,.84),E(p,h*.38,-.2,.12,.2,.2,.46));
+   if(e<1+gy(p)&&(e>.74||r()<.55)){if(Y<-.33&&Z<-.2)return -1;return Z>.32?0:(Y<-.06&&Z>-.32)?2:Z<-.42?3:1}}
+  return -1}
+ n=Math.round(n*1.5);const N=[];for(let t=0;t<90000&&N.length<n;t++){const p=[r()*1.6-.8,r()*1.6-.9,r()*2-1],k=region(p);if(k<0)continue;
+  if(N.some(q=>(q.p[0]-p[0])**2+(q.p[1]-p[1])**2+(q.p[2]-p[2])**2<.0021))continue;N.push({p,k,g:0,a:r()*6})}
+ const A=N.map(()=>[]),L=[];N.forEach((a,i)=>{N.map((b,j)=>[(a.p[0]-b.p[0])**2+(a.p[1]-b.p[1])**2+(a.p[2]-b.p[2])**2,j]).filter(([d,j])=>j!=i&&d<.03).sort((u,v)=>u[0]-v[0]).slice(0,3).forEach(([,j])=>{if(!A[i].includes(j)){A[i].push(j);A[j].push(i);L.push([i,j])}})});
+ const deep=N.map((v,i)=>[v,i]).filter(([v])=>E(v.p,Math.sign(v.p[0])*.33,.08,0,.37,.55,.84)<.6||E(v.p,0,.02,-.05,.34,.1,.5)<1).map(([,i])=>i);for(let t=0;t<deep.length*.35;t++){const i=deep[Math.floor(r()*deep.length)],j=deep[Math.floor(r()*deep.length)],q=(N[i].p[0]-N[j].p[0])**2+(N[i].p[1]-N[j].p[1])**2+(N[i].p[2]-N[j].p[2])**2;if(i!=j&&q>.04&&q<.25&&!A[i].includes(j)){A[i].push(j);A[j].push(i);L.push([i,j])}}
+ const hub=[0,1,2,3,4].map(k=>{const m=N.filter(v=>v.k==k),cx=m.reduce((s,v)=>s+v.p[0],0)/m.length,cy=m.reduce((s,v)=>s+v.p[1],0)/m.length,cz=m.reduce((s,v)=>s+v.p[2],0)/m.length;
+  let b=-1,bd=9;N.forEach((v,i)=>{if(v.k!=k||v.p[0]<0)return;const d=(v.p[0]-cx-.3)**2+(v.p[1]-cy)**2+(v.p[2]-cz)**2;if(d<bd){bd=d;b=i}});N[b].hub=1;return b});
+ let col=[],mute='',dark=false,ry=1.15,rx=-.42,drag=null,vy=.3,W=[],last=0,next=600,on=true;
+ const theme=()=>{const s=getComputedStyle(c);col=[1,2,3,4,5].map(i=>s.getPropertyValue('--f'+i).trim());mute=s.getPropertyValue('--muted').trim();dark=s.getPropertyValue('color-scheme').trim()=='dark'};
+ const still=matchMedia('(prefers-reduced-motion:reduce)');
+ const MAXW=Math.round(N.length*.4),dist=(i,j)=>Math.sqrt((N[i].p[0]-N[j].p[0])**2+(N[i].p[1]-N[j].p[1])**2+(N[i].p[2]-N[j].p[2])**2),M=Math.random;
+ N.forEach(v=>{v.h=0;v.ref=0;v.ex=.75+M()*.5});
+ /* Cada neurônio: excitabilidade que deriva devagar, período refratário depois de disparar, brilho que sobe e desce suave.
+    Ao disparar, manda pulsos a alguns vizinhos (em média ~1 por disparo: cascatas de todos os tamanhos, sem explodir nem morrer). */
+ function spike(i,t,amp){const v=N[i];if(t<v.ref){v.h=Math.max(v.h,.1);return}v.h=Math.max(v.h,amp);v.ref=t+450+M()*700;
+  const sig=Math.max(0,1.1*v.ex*(1-W.length/MAXW)),deg=A[i].length;
+  for(const j of A[i]){if(M()>sig/deg*(N[j].k==v.k?1.1:.6))continue;W.push({i:j,f:i,t0:t,t1:t+80+dist(i,j)*750*(.6+M()*.8),a:.45+M()*.5})}}
+ function fire(k,now){const m=N.map((v,i)=>i).filter(i=>N[i].k==k);m.forEach(i=>N[i].ex=Math.min(1.5,N[i].ex+.35));for(let q=0;q<7;q++)spike(m[Math.floor(M()*m.length)],now+q*40,1)}
+ function paint(now){const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(!w)return;if(c.width!=Math.round(w*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
+  x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);const cy=Math.cos(ry),sy=Math.sin(ry),cx=Math.cos(rx),sx=Math.sin(rx),S=Math.min(w,h*1.3)*.47;
+  const P=N.map(v=>{const b=Math.sin(now/1900+v.a)*.006;let[X,Y,Z]=[v.p[0]+b,v.p[1]+.1,v.p[2]];[X,Z]=[X*cy-Z*sy,X*sy+Z*cy];[Y,Z]=[Y*cx-Z*sx,Y*sx+Z*cx];const f=2.6/(2.6+Z);return[w/2+X*f*S,h/2-Y*f*S,f,(1-Z)/2]});
+  x.globalCompositeOperation='source-over';x.lineCap='round';if(dark){const gr=x.createRadialGradient(w/2,h/2,0,w/2,h/2,S*.95);gr.addColorStop(0,col[1]+'2e');gr.addColorStop(.6,col[0]+'12');gr.addColorStop(1,col[0]+'00');x.globalAlpha=1;x.fillStyle=gr;x.fillRect(0,0,w,h)}
+  for(const[a,b]of L){const g=Math.min(N[a].g,N[b].g),dp=(P[a][3]+P[b][3])/2;x.globalAlpha=(dark?.15:.16)*dp+g*.95*dp;x.strokeStyle=col[N[a].k];x.lineWidth=(.4+g*1.4)*(big?1.4:1);x.beginPath();x.moveTo(P[a][0],P[a][1]);x.lineTo(P[b][0],P[b][1]);x.stroke()}
+  const o=N.map((_,i)=>i).sort((a,b)=>P[a][3]-P[b][3]),z=big?1.6:1;
+  if(dark)x.globalCompositeOperation='lighter';
+  for(const i of o){const v=N[i],[u,w2,f,dp]=P[i],g=v.g,cl=col[v.k];if(g>.05){x.globalAlpha=g*(dark?.5:.35)*dp;x.fillStyle=cl;x.beginPath();x.arc(u,w2,(2.5+g*6)*f*z*(v.hub?1.6:1),0,7);x.fill()}
+   x.globalAlpha=Math.min(1,.28+.6*dp*dp+g*.8);x.fillStyle=cl;x.beginPath();x.arc(u,w2,((v.hub?1.6:.75)+g*1.5)*f*z,0,7);x.fill()}
+  for(const s of W){if(s.f<0||now<s.t0||now>=s.t1)continue;const p=(now-s.t0)/(s.t1-s.t0),a=P[s.f],b=P[s.i];const px=a[0]+(b[0]-a[0])*p,py=a[1]+(b[1]-a[1])*p,dq=(a[3]+b[3])/2;x.fillStyle=col[N[s.f].k];x.globalAlpha=.35*dq;x.beginPath();x.arc(px,py,3.2*z,0,7);x.fill();x.globalAlpha=dq;x.beginPath();x.arc(px,py,1.3*z,0,7);x.fill();x.strokeStyle=x.fillStyle;x.globalAlpha=.6*dq;x.lineWidth=1.1*z;x.beginPath();x.moveTo(a[0]+(b[0]-a[0])*Math.max(0,p-.35),a[1]+(b[1]-a[1])*Math.max(0,p-.35));x.lineTo(px,py);x.stroke()}
+  x.globalCompositeOperation='source-over';x.globalAlpha=1}
+ function tick(t){requestAnimationFrame(tick);if(!on||document.hidden||t-last<30)return;const dt=Math.min((t-last)/1000,.1);last=t;
+  if(still.matches){paint(0);return}
+  if(!drag)ry+=dt*vy;if(t>next){next=t+2000;theme()}
+  let s=N.length*.016*dt;while(M()<s){spike(Math.floor(M()*N.length),t,.3+M()*.5);s--}
+  W=W.filter(p=>{if(t>=p.t1){spike(p.i,t,p.a);return false}return true});
+  const k=Math.exp(-dt*2.1),u=Math.min(1,dt*14);N.forEach(v=>{v.h*=k;v.g+=(v.h-v.g)*u;v.ex+=((1-v.ex)*.15+(M()-.5)*.25)*dt});paint(t)}
+ c.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,ry,rx];c.setPointerCapture(e.pointerId)});
+ c.addEventListener('pointermove',e=>{if(!drag)return;ry=drag[2]+(e.clientX-drag[0])*.01;rx=Math.max(-1.2,Math.min(.8,drag[3]+(e.clientY-drag[1])*.01))});
+ c.addEventListener('pointerup',()=>drag=null);
+ N.forEach(v=>v.h=M()*.25);new IntersectionObserver(e=>on=e[0].isIntersecting).observe(c);theme();requestAnimationFrame(tick);
+ return{fire:k=>fire(k,performance.now()),nodes:N.length,links:L.length}}
+Brain3D(document.getElementById('brain'),{n:1400})})();
