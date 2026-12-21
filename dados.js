@@ -13,7 +13,8 @@ const Dados = (() => {
       headers: { Authorization: `Bearer ${localStorage.getItem(CHAVE)}`, Accept: 'application/vnd.github+json' },
     });
     if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status });
-    return r.json();
+    // resposta 200 cortada no caminho: é falha de rede (a leitura seguinte repete), não erro da página
+    try { return await r.json(); } catch { throw Object.assign(new Error('GitHub: resposta cortada'), { status: 502 }); }
   }
   async function graphql(query) {
     const r = await pedir('/graphql', { method: 'POST', body: JSON.stringify({ query }) });
@@ -27,6 +28,20 @@ const Dados = (() => {
   const repo = corpo => `{repository(owner:${JSON.stringify(DONO)},name:"${REPO}"){${corpo}}}`;
   const versao = async () => (await graphql(repo(`ref(qualifiedName:"refs/heads/${RAMO}"){target{oid}}`))).ref?.target.oid;
 
+  /* A conversa vem em duas etapas: os nomes de todas as mensagens e, só das últimas, o texto que ainda não foi lido
+     (guardado pelo oid, que não muda). Ler o texto de todas numa consulta só passou a estourar o tempo do GitHub (504). */
+  const FALAS = 150, POR_PEDIDO = 50, lidos = new Map();
+  async function falas(entradas) {
+    const ultimas = [...entradas].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).slice(-FALAS);
+    const faltam = ultimas.filter(e => e.oid && !lidos.has(e.oid));
+    for (let i = 0; i < faltam.length; i += POR_PEDIDO) {
+      const lote = faltam.slice(i, i + POR_PEDIDO);
+      const r = await graphql(repo(lote.map((e, n) => `a${n}:object(oid:"${e.oid}"){... on Blob{text}}`).join(' ')));
+      lote.forEach((e, n) => lidos.set(e.oid, json(r[`a${n}`]?.text, null)));
+    }
+    return ultimas.map(e => [semJson(e.name), lidos.get(e.oid)]).filter(e => e[1]);
+  }
+
   async function tudo() {
     const texto = '... on Blob{text}', pasta = dentro => `... on Tree{entries{name object{${dentro}}}}`;
     const o = (nome, caminho, dentro) => `${nome}:object(expression:"${RAMO}:${caminho}"){${dentro}}`;
@@ -36,16 +51,18 @@ const Dados = (() => {
       o('projetos', 'projetos.json', 'oid ' + texto), o('frentes', 'frentes', pasta(texto)),
       o('vista', 'vista.json', texto),
       o('estado', 'estado', dois), o('painel', 'painel', dois), o('respostas', 'respostas', dois),
-      o('lidas', 'lidas', pasta('... on Tree{entries{name}}')), o('conversa', 'conversa', dois), o('audio', 'audio', pasta('... on Tree{entries{name}}')),
+      o('lidas', 'lidas', pasta('... on Tree{entries{name}}')), o('conversa', 'conversa', pasta('... on Tree{entries{name oid}}')), o('audio', 'audio', pasta('... on Tree{entries{name}}')),
     ].join(' ')));
     const arquivos = t => (t?.entries || []).map(e => [semJson(e.name), json(e.object?.text, null)]).filter(e => e[1]);
+    const conversa = {};
+    for (const e of r.conversa?.entries || []) conversa[semJson(e.name)] = await falas(e.object?.entries || []);
     const porProjeto = (t, f) => Object.fromEntries((t?.entries || []).map(e => [semJson(e.name), f(e.object)]));
     return {
       versao: r.ref?.target.oid, projetos: json(r.projetos?.text, []), projetosOid: r.projetos?.oid,
       marcas: json(r.vista?.text, {}).marcas || [],
       frentes: porProjeto(r.frentes, x => json(x?.text, [])),
       estado: porProjeto(r.estado, arquivos), painel: porProjeto(r.painel, x => Object.fromEntries(arquivos(x))),
-      respostas: porProjeto(r.respostas, arquivos), conversa: porProjeto(r.conversa, arquivos),
+      respostas: porProjeto(r.respostas, arquivos), conversa,
       audio: porProjeto(r.audio, x => (x?.entries || []).map(e => e.name)),
       lidas: porProjeto(r.lidas, x => new Set((x?.entries || []).map(e => semJson(e.name)))),
     };
