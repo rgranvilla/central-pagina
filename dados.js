@@ -1,6 +1,6 @@
 'use strict';
 /* Leitura e gravação no repositório privado. A página grava em respostas/, conversa/, vista.json e projetos.json;
-   as sessões gravam em estado/, painel/ e lidas/. frentes/ é dos dois: a página só muda o `fim` (concluir e
+   as sessões gravam em estado/, painel/, pesquisas/ e lidas/. frentes/ é dos dois: a página só muda o `fim` (concluir e
    reabrir), sempre com o sha lido na hora, e repete se outra gravação passar na frente. */
 const Dados = (() => {
   const DONO = location.hostname.split('.')[0], REPO = 'central', RAMO = 'dados';
@@ -50,7 +50,7 @@ const Dados = (() => {
       `ref(qualifiedName:"refs/heads/${RAMO}"){target{oid}}`,
       o('projetos', 'projetos.json', 'oid ' + texto), o('frentes', 'frentes', pasta(texto)),
       o('vista', 'vista.json', texto),
-      o('estado', 'estado', dois), o('painel', 'painel', dois), o('respostas', 'respostas', dois),
+      o('estado', 'estado', dois), o('painel', 'painel', dois), o('respostas', 'respostas', dois), o('pesquisas', 'pesquisas', dois),
       o('lidas', 'lidas', pasta('... on Tree{entries{name}}')), o('conversa', 'conversa', pasta('... on Tree{entries{name oid}}')), o('audio', 'audio', pasta('... on Tree{entries{name}}')),
     ].join(' ')));
     const arquivos = t => (t?.entries || []).map(e => [semJson(e.name), json(e.object?.text, null)]).filter(e => e[1]);
@@ -62,7 +62,7 @@ const Dados = (() => {
       marcas: json(r.vista?.text, {}).marcas || [],
       frentes: porProjeto(r.frentes, x => json(x?.text, [])),
       estado: porProjeto(r.estado, arquivos), painel: porProjeto(r.painel, x => Object.fromEntries(arquivos(x))),
-      respostas: porProjeto(r.respostas, arquivos), conversa,
+      respostas: porProjeto(r.respostas, arquivos), pesquisas: porProjeto(r.pesquisas, arquivos), conversa,
       audio: porProjeto(r.audio, x => (x?.entries || []).map(e => e.name)),
       lidas: porProjeto(r.lidas, x => new Set((x?.entries || []).map(e => semJson(e.name)))),
     };

@@ -258,9 +258,30 @@ function indicadores() {
   $('tiles').replaceChildren(...G.map(([k, t, s]) => mk(k, t, s, by(k).length, sub[k], () => { const e = $('s-' + k); if (e) ir(e); })), c);
 }
 
+/* ---------- pesquisas: apontamentos e resultado de quem pesquisa (central.py pesquisa) ---------- */
+const pesqAbertas = new Set();
+const diaHora = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function pesquisas() {
+  const c = $('s-pesq'), v = J.filter(j => cur === 'all' || j.id === cur).flatMap(j => (D.pesquisas?.[j.id] || []).map(([id, p]) => ({ ...p, k: `${j.id}/${id}`, j: j.id })))
+    .sort((a, b) => (a.s === 'concluida') - (b.s === 'concluida') || (a.em < b.em ? 1 : -1));
+  c.hidden = !v.length; if (!v.length) return;
+  const b = el('div', 'panel');
+  v.forEach(p => {
+    const d = el('details', 'pq'), s = el('summary'), t = el('div'), n = (p.apontamentos || []).length, corpo = el('div', 'pq-c');
+    d.open = pesqAbertas.has(p.k); d.ontoggle = () => { if (d.open) pesqAbertas.add(p.k); else pesqAbertas.delete(p.k); };
+    t.append(el('b', '', p.titulo), el('div', 'muted small', `${quem(p.de)}${cur === 'all' && J.length > 1 ? ', ' + nome(p.j) : ''} · ${n} ${n === 1 ? 'apontamento' : 'apontamentos'} · atualizada ${ha(min(p.em))}`));
+    s.append(t, el('span', 'pq-s ' + (p.s === 'concluida' ? 'done' : 'run'), p.s === 'concluida' ? 'Concluída' : 'Em andamento')); d.append(s);
+    if (p.resultado) { const r = el('div', 'det'); r.append(el('b', '', 'Resultado'), el('p', '', p.resultado)); corpo.append(r); }
+    if (n) { const l = el('ul', 'log pq-l'); [...p.apontamentos].reverse().forEach(a => { const li = el('li'), h = el("time", "", diaHora(a.em)); h.dateTime = a.em; li.append(h, el('p', '', a.texto)); l.append(li); }); corpo.append(l); }
+    else if (!p.resultado) corpo.append(el('p', 'muted', 'Ainda sem apontamentos.'));
+    d.append(corpo); b.append(d);
+  });
+  c.replaceChildren(el('h2', '', 'Pesquisas'), b);
+}
+
 /* ---------- desenhar sem tirar o foco de quem está escrevendo ---------- */
 function draw() {
-  projetos(); frentes(); ambientes(); indicadores(); consumo(); conversa();
+  projetos(); frentes(); ambientes(); indicadores(); consumo(); pesquisas(); conversa();
   const A = el('div'), B = el('div');[[A, 0], [B, 1], [B, 2], [B, 3]].forEach(([c, i]) => { const s = sec(G[i]); if (s) c.append(s); });
   const L = $('lists'); L.className = B.children.length ? '' : 'one'; L.replaceChildren(A, ...(B.children.length ? [B] : []));
 }
@@ -292,8 +313,8 @@ $('ask').onsubmit = async e => {
   $('novo').value = ''; document.activeElement.blur(); folha(false); montar(); criar(t, j);
 };
 
-/* ---------- conversa: Ricardo, Ravel, Satie e Debussy num chat; as sessões leem pela escuta com --nome ---------- */
-const SESSOES = ['ravel', 'satie', 'debussy'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
+/* ---------- conversa: Ricardo e as sessões num chat; as sessões leem pela escuta com --nome ---------- */
+const SESSOES = ['ravel', 'satie', 'debussy', 'poulenc'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
 const CV_ABERTA = 'central.conversa.aberta', CV_VISTA = 'central.conversa.vista.';
 let rolar = true, cvAberta = localStorage.getItem(CV_ABERTA) === '1', limparEm = 0, anexosPend = [], subindo = false;
 const ANEXO_MAX = 10 * 1024 * 1024, urls = new Map();
