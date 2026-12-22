@@ -402,7 +402,7 @@ function conversa() {
     const rec = !!m.recusado, fila = !rec && m.pend && m.falhou && Dados.servidor.ativo(), S = Dados.servidor;
     const eu = m.de === 'ricardo', x = el('div', 'cv-m' + (eu ? ' eu' : '') + (rec ? ' rec' : fila ? ' fila' : m.pend ? ' pend' : '')), h = el('div', 'cv-h');
     const alvo = m.para === 'todos' ? 'todos' : m.para === 'ricardo' ? 'você' : quem(m.para);
-    h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend && !fila ? (m.falhou ? 'não foi, tentando de novo' : 'enviando') : ha(min(m.em))}`));
+    h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend && !fila && !rec ? (m.falhou ? 'não foi, tentando de novo' : 'enviando') : ha(min(m.em))}`));
     x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); if (rec || fila) x.style.setProperty('--c', rec ? 'var(--bad)' : 'var(--warn)');
     x.append(h); if (m.texto) x.append(el('p', '', m.texto)); if (m.anexos?.length) x.append(anexosDe(m));
     if (rec || fila) {
