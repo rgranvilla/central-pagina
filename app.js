@@ -445,7 +445,7 @@ const Voz = (() => {
   /* O áudio é gerado no Mac (voz.py: Ravel com a voz Cadu, Satie com a Sara) e fica em audio/PROJETO/.
      A página só toca o arquivo; o que ainda não tem áudio espera até 3 minutos. */
   const OUVIDOS = 'central.ouvidos', ESPERA = 180000, som = new Audio();
-  let on = false, tocando = false; const fila = [], pendentes = new Map();
+  let on = false, tocando = false, geracao = 0; const fila = [], pendentes = new Map(), emFila = new Set(), tentadas = new Set();
   const ouvidos = () => { try { return new Set(JSON.parse(localStorage.getItem(OUVIDOS)) || []); } catch { return new Set(); } };
   const ouvir = nomes => { const o = [...ouvidos(), ...nomes]; localStorage.setItem(OUVIDOS, JSON.stringify([...new Set(o)].slice(-300))); };
   const hashes = new Map();
@@ -453,12 +453,27 @@ const Voz = (() => {
     if (!hashes.has(t)) hashes.set(t, [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 10));
     return hashes.get(t);
   }
+  /* Uma fila só: `tocando` impede duas falas juntas nesta aba, e o bloqueio 'central-voz' (Web Locks) impede o mesmo entre
+     abas do mesmo navegador. Dentro do bloqueio relê os ouvidos: o que outra aba já falou não se repete. Sem Web Locks,
+     segue sem o bloqueio entre abas. "Ouvido" só vale depois que o som começou. */
+  let soltar = null;   // silenciar solta a fala em curso (pause não dispara onended)
+  async function fala([j, n], g) {
+    if (g !== geracao || ouvidos().has(n)) return;
+    try {
+      const url = URL.createObjectURL(await Dados.audio(j, n));
+      try {
+        if (g !== geracao) return;
+        som.src = url; await som.play(); ouvir([n]);
+        await new Promise(r => { soltar = r; som.onended = som.onerror = r; });
+      } finally { URL.revokeObjectURL(url); }
+    } catch { tentadas.add(n); /* sem rede ou bloqueado: não repete sozinho nesta sessão e segue para o próximo */ }
+  }
   async function tocar() {
     if (tocando || !on || !fila.length) return; tocando = true;
-    const [j, n] = fila.shift();
-    try { som.src = URL.createObjectURL(await Dados.audio(j, n)); await som.play(); await new Promise(r => { som.onended = som.onerror = r; }); }
-    catch { /* sem rede ou bloqueado: segue para o próximo */ }
-    finally { if (som.src.startsWith('blob:')) URL.revokeObjectURL(som.src); tocando = false; tocar(); }
+    const x = fila.shift(), g = geracao;
+    try { await (navigator.locks ? navigator.locks.request('central-voz', () => fala(x, g)) : fala(x, g)); }
+    catch { /* segue */ }
+    finally { emFila.delete(x[1]); tocando = false; tocar(); }
   }
   /* o que deveria ter áudio agora: falas das sessões e perguntas que esperam você */
   async function esperados() {
@@ -476,10 +491,10 @@ const Voz = (() => {
   async function novas() {
     if (!D) return;
     const o = ouvidos(), agora = Date.now();
-    for (const [j, n] of await esperados()) if (!o.has(n) && !pendentes.has(n)) pendentes.set(n, [j, agora]);
+    for (const [j, n] of await esperados()) if (!o.has(n) && !pendentes.has(n) && !emFila.has(n) && !tentadas.has(n)) pendentes.set(n, [j, agora]);
     const prontos = [];
     for (const [n, [j, desde]] of pendentes) {
-      if ((D.audio?.[j] || []).includes(n)) { prontos.push(n); if (on) fila.push([j, n]); pendentes.delete(n); }
+      if ((D.audio?.[j] || []).includes(n)) { if (on) { fila.push([j, n]); emFila.add(n); } else prontos.push(n); pendentes.delete(n); }   // ouvido só quando tocar
       else if (!on || agora - desde > ESPERA) { prontos.push(n); pendentes.delete(n); }
     }
     ouvir(prontos); tocar();
@@ -490,7 +505,7 @@ const Voz = (() => {
     b.title = on ? 'Fala em voz alta cada mensagem do Ravel e da Satie e cada pergunta nova. Clique para desligar.' : 'Fala em voz alta cada mensagem do Ravel (voz Cadu) e da Satie (voz Sara). Vale enquanto a página estiver aberta.';
   }
   $('voz').onclick = async () => {
-    if (on) { on = false; fila.length = 0; som.pause(); botao(); return; }
+    if (on) { on = false; geracao++; fila.length = 0; emFila.clear(); som.pause(); soltar?.(); botao(); return; }   // silenciar esvazia a fila e solta a fala em curso
     await novas(); pendentes.clear(); on = true;   // o que já existia conta como ouvido
     { try { som.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; await som.play(); } catch { /* destrava o som neste aparelho */ } }
     botao();
