@@ -102,11 +102,14 @@ const Dados = (() => {
   const Srv = (() => {
     const PASTAS = ['conversa', 'respostas', 'lidas'], VIDA = 60000;   // sem sinal por ~60 s: reconecta (o servidor manda um a cada 25 s)
     const vazio = () => ({ conversa: {}, respostas: {}, lidas: {} });
-    let docs = vazio(), seq = null, carregando = null, ciclo = 0, ctl = null, falhas = 0, conexao = 'desligado', aoEvento = () => {}, aoConexao = () => {};
+    let docs = vazio(), seq = null, carregando = null, primeira = Promise.resolve(), lider = false, esperaLock = null, aviso = '', ciclo = 0, ctl = null, falhas = 0, conexao = 'desligado', aoEvento = () => {}, aoConexao = () => {};
     const endereco = () => localStorage.getItem(SRV_END), chave = () => localStorage.getItem(SRV_CHAVE);
     const ativo = () => !!(endereco() && chave());
     const normalizar = t => { try { const u = new URL(t.trim()); return /^https?:$/.test(u.protocol) ? u.origin : null; } catch { return null; } };
-    const mudou = c => { if (c !== conexao) { conexao = c; aoConexao(c); } };
+    /* várias abas do dono: só uma mantém o fluxo (Web Locks); ela repassa o que lê às outras por BroadcastChannel.
+       O servidor aceita 3 fluxos por chave. Sem Web Locks cada aba abre o seu e, no 429, espera sem mostrar "sem conexão". */
+    const canal = typeof BroadcastChannel === 'function' ? new BroadcastChannel('central-servidor') : null;
+    const mudou = c => { if (c !== conexao) { conexao = c; aoConexao(c); if (lider) canal?.postMessage({ t: 'conexao', c }); } };
     const dormir = ms => new Promise(r => setTimeout(r, ms));
 
     async function pedir(caminho, opcoes = {}) {
@@ -115,7 +118,7 @@ const Dados = (() => {
         cache: 'no-store', signal: AbortSignal.timeout(20000), ...resto, ...(corpo !== undefined ? { body: JSON.stringify(corpo) } : {}),
         headers: { Authorization: `Bearer ${chave()}`, Accept: 'application/json', ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}), ...cabecalhos },
       });
-      if (!r.ok) throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status });
+      if (!r.ok) throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, detalhe: (await r.json().catch(() => null))?.detalhe });
       try { return await r.json(); } catch { throw Object.assign(new Error('servidor: resposta cortada'), { status: 502 }); }
     }
     function guardar(doc, onde = docs) {
@@ -123,14 +126,29 @@ const Dados = (() => {
       if (!PASTAS.includes(pasta) || !proj || !id || resto.length) return false;
       ((onde[pasta][proj] ??= {}))[id] = doc.conteudo; return true;
     }
-    async function carregar() {
-      const rs = await Promise.all(PASTAS.map(p => pedir(`/v1/docs?prefixo=${p}/`)));
-      const novo = vazio(); rs.forEach(r => (r.docs || []).forEach(d => guardar(d, novo)));
-      docs = novo; seq = Math.min(...rs.map(r => r.seq ?? 0));   // o menor: o que mudou entre uma leitura e outra volta pelo fluxo (aplicar repetido não custa nada)
+    /* Carga paginada: segue `proximo` até o fim (mesmo prefixo, `cursor=`), por pasta e em paralelo. `primeira` resolve quando
+       a primeira página de cada pasta chegou: a página já desenha a conversa e as páginas seguintes entram conforme chegam. */
+    function carregar() {
+      let abrir, feitas = 0; primeira = new Promise(r => { abrir = r; });
+      return (async () => {
+        try {
+          const seqs = await Promise.all(PASTAS.map(async p => {
+            let cursor = null, primeiro = null, inicial = true;
+            do {
+              const r = await pedir(`/v1/docs?prefixo=${p}/${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+              primeiro ??= r.seq ?? 0; (r.docs || []).forEach(d => guardar(d)); cursor = r.proximo || null;   // todas as páginas trazem o seq da primeira; repetido é inofensivo
+              if (inicial) { inicial = false; if (++feitas === PASTAS.length) abrir(); } else aoEvento();
+            } while (cursor);
+            return primeiro;
+          }));
+          seq = Math.min(...seqs);   // o menor: o que mudou entre uma leitura e outra volta pelo fluxo (aplicar repetido não custa nada)
+        } finally { abrir(); }
+      })();
     }
+    const iniciarCarga = () => (carregando ??= carregar().finally(() => { carregando = null; }));
     const garantir = async () => {
       if (!ativo() || seq !== null) return;
-      try { await (carregando ??= carregar().finally(() => { carregando = null; })); } catch { /* o ciclo do fluxo tenta de novo */ }
+      iniciarCarga().catch(() => { /* o ciclo do fluxo tenta de novo */ }); await primeira;
     };
     /* sobrepõe o que veio do servidor ao que veio do GitHub: união por id, o servidor vale em caso de igualdade */
     function sobre(d) {
@@ -173,7 +191,7 @@ const Dados = (() => {
           if (meu !== ciclo) return;
           let novo = false; lidos.forEach(x => { if (x && guardar(x)) novo = true; });
           seq = Math.max(seq ?? 0, ...evs.map(e => e.id));
-          if (novo) aoEvento();
+          if (novo) { aoEvento(); canal?.postMessage({ t: 'docs', docs: lidos.filter(Boolean), seq }); }
         }
       } finally { clearTimeout(vivo); }
     }
@@ -182,11 +200,19 @@ const Dados = (() => {
       while (meu === ciclo && ativo()) {
         ctl = new AbortController(); const inicio = Date.now();
         try {
-          if (seq === null) { await (carregando ??= carregar().finally(() => { carregando = null; })); aoEvento(); }
-          await fluxo(ctl, meu);
+          if (seq === null) { await iniciarCarga(); aoEvento(); }
+          if (!navigator.locks) await fluxo(ctl, meu);
+          else {
+            esperaLock = new AbortController(); if (conexao === 'ligando') mudou('ok');   // aba seguidora: o que a líder lê chega pelo canal
+            await navigator.locks.request('central-fluxo', { signal: esperaLock.signal }, async () => {
+              lider = true; if (conexao === 'ok') canal?.postMessage({ t: 'conexao', c: 'ok' });
+              try { await fluxo(ctl, meu); } finally { lider = false; }
+            });
+          }
         } catch (e) {
           if (meu !== ciclo) return;
-          if (e.status === 401 || e.status === 403) { mudou('chave'); return; }   // chave recusada: não adianta insistir
+          if (e.status === 401 || e.status === 403) { aviso = e.status === 403 && e.detalhe ? e.detalhe : ''; mudou('chave'); return; }   // chave recusada: não adianta insistir
+          if (e.status === 429) { await dormir(15000 + Math.random() * 5000); continue; }   // fluxos demais para esta chave: espera, sem alarme
           if (e.status === 410) seq = null;                                       // o servidor não guarda mais esse ponto: recarrega tudo
         }
         if (meu !== ciclo) return;
@@ -195,21 +221,36 @@ const Dados = (() => {
         await dormir(recuo * (0.75 + Math.random() * 0.5)); recuo = Math.min(recuo * 2, 30000);
       }
     }
+    if (canal) canal.onmessage = ({ data: m }) => {
+      if (lider) return;
+      if (m.t === 'conexao') { if (conexao !== m.c && ativo()) { conexao = m.c; aoConexao(m.c); } }
+      else if (m.t === 'docs' && ativo()) {
+        let novo = false; m.docs.forEach(d => { if (guardar(d)) novo = true; });
+        if (seq !== null) seq = Math.max(seq, m.seq ?? 0);
+        if (novo) aoEvento();
+      }
+    };
     function ligar() {
       parar(); if (!ativo()) return;
-      falhas = 0; mudou('ligando'); manter(++ciclo);
+      falhas = 0; aviso = ''; mudou('ligando'); manter(++ciclo);
     }
-    function parar() { ciclo++; ctl?.abort(); ctl = null; docs = vazio(); seq = null; carregando = null; mudou('desligado'); }
+    function parar() { ciclo++; ctl?.abort(); esperaLock?.abort(); ctl = esperaLock = null; docs = vazio(); seq = null; carregando = null; aviso = ''; mudou('desligado'); }
     /* grava um documento novo, com a chave de idempotência do item da caixa de saída (o mesmo envio repetido não duplica) */
     async function gravar(caminho, conteudo, idem, keepalive) {
       try {
         const r = await pedir(`/v1/docs/${caminho}`, { method: 'PUT', corpo: { conteudo, versao_esperada: null }, cabecalhos: { 'Idempotency-Key': idem }, ...(keepalive ? { keepalive: true } : {}) });
+        if (aviso) { aviso = ''; aoConexao(conexao); }
         return r;
-      } catch (e) { if (e.status === 409) return null; throw e; }   // já existe: chegou numa tentativa anterior
+      } catch (e) {
+        if (e.status === 409) return null;   // conversa/ e respostas/ só aceitam inclusão: já chegou numa tentativa anterior
+        const motivo = e.status === 507 ? 'o servidor está sem espaço; a mensagem não foi enviada' : e.status === 403 ? `o servidor recusou: ${e.detalhe || 'sem permissão'}` : e.status === 422 ? `o servidor recusou o texto${e.detalhe ? ': ' + e.detalhe : ''}` : '';
+        if (motivo) { aviso = motivo; aoConexao(conexao); }
+        throw e;
+      }
     }
     const configurar = (end, ch) => { const e = normalizar(end || ''); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); ligar(); return true; };
     const esquecer = () => { localStorage.removeItem(SRV_END); localStorage.removeItem(SRV_CHAVE); parar(); };
-    return { ativo, endereco, garantir, sobre, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null,
+    return { ativo, endereco, garantir, sobre, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, aviso: () => ativo() ? aviso : '',
       aoEvento: f => { aoEvento = f; }, aoConexao: f => { aoConexao = f; } };
   })();
 
@@ -246,7 +287,7 @@ const Dados = (() => {
             } else await gravar(`${pasta}/${i.projeto}/${i.id}.json`, pasta === 'conversa' ? fala : i.evento, `${pasta} ${i.projeto}/${i.id}`, { keepalive: jaja });
             break;
           } catch (e) {
-            if (e.status === 422 && Srv.ativo()) { trocar(id, { indo: false, falhou: true, recusado: true }); break; }   // o servidor recusou o texto: não repete
+            if ([403, 422, 507].includes(e.status) && Srv.ativo()) { trocar(id, { indo: false, falhou: true, recusado: true }); break; }   // o servidor recusou o texto: não repete
             if (e.status === 422) break;               // já tinha chegado
             if (e.status === 409 && t < 8) { await new Promise(r => setTimeout(r, 600 * (t + 1) + Math.random() * 400)); continue; }  // outra gravação ao mesmo tempo
             trocar(id, { indo: false, falhou: true }); throw e;
