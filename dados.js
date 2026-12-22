@@ -49,7 +49,7 @@ const Dados = (() => {
     const r = await graphql(repo([
       `ref(qualifiedName:"refs/heads/${RAMO}"){target{oid}}`,
       o('projetos', 'projetos.json', 'oid ' + texto), o('frentes', 'frentes', pasta(texto)),
-      o('vista', 'vista.json', texto),
+      o('vista', 'vista.json', texto), o('topicos', 'topicos', pasta(texto)),
       o('estado', 'estado', dois), o('painel', 'painel', dois), o('respostas', 'respostas', dois), o('pesquisas', 'pesquisas', dois),
       o('lidas', 'lidas', pasta('... on Tree{entries{name}}')), o('conversa', 'conversa', pasta('... on Tree{entries{name oid}}')), o('audio', 'audio', pasta('... on Tree{entries{name}}')),
     ].join(' ')));
@@ -60,7 +60,7 @@ const Dados = (() => {
     return {
       versao: r.ref?.target.oid, projetos: json(r.projetos?.text, []), projetosOid: r.projetos?.oid,
       marcas: json(r.vista?.text, {}).marcas || [],
-      frentes: porProjeto(r.frentes, x => json(x?.text, [])),
+      frentes: porProjeto(r.frentes, x => json(x?.text, [])), topicos: porProjeto(r.topicos, x => json(x?.text, [])),
       estado: porProjeto(r.estado, arquivos), painel: porProjeto(r.painel, x => Object.fromEntries(arquivos(x))),
       respostas: porProjeto(r.respostas, arquivos), pesquisas: porProjeto(r.pesquisas, arquivos), conversa,
       audio: porProjeto(r.audio, x => (x?.entries || []).map(e => e.name)),

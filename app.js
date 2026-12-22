@@ -259,24 +259,41 @@ function indicadores() {
 }
 
 /* ---------- pesquisas: apontamentos e resultado de quem pesquisa (central.py pesquisa) ---------- */
-const pesqAbertas = new Set();
+const pesqAbertas = new Set(), topFechados = new Set();
 const diaHora = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const SP = { wait: ['wait', 'Espera você'], run: ['run', 'Em andamento'], done: ['done', 'Concluída'] };
 function pesquisas() {
-  const c = $('s-pesq'), v = J.filter(j => cur === 'all' || j.id === cur).flatMap(j => (D.pesquisas?.[j.id] || []).map(([id, p]) => ({ ...p, k: `${j.id}/${id}`, j: j.id })))
-    .sort((a, b) => (a.s === 'concluida') - (b.s === 'concluida') || (a.em < b.em ? 1 : -1));
+  const c = $('s-pesq'), v = J.filter(j => cur === 'all' || j.id === cur).flatMap(j => (D.pesquisas?.[j.id] || []).map(([id, p]) => {
+    const ped = p.pedido && P.find(x => x.k === `${j.id}/${p.pedido}` && x.s === 'wait');
+    return { ...p, k: `${j.id}/${id}`, j: j.id, ped, e: ped ? 'wait' : p.s === 'concluida' ? 'done' : 'run', tk: `${j.id}/${p.topico || ''}` };
+  }));
   c.hidden = !v.length; if (!v.length) return;
-  const b = el('div', 'panel');
-  v.forEach(p => {
-    const d = el('details', 'pq'), s = el('summary'), t = el('div'), n = (p.apontamentos || []).length, corpo = el('div', 'pq-c');
-    d.open = pesqAbertas.has(p.k); d.ontoggle = () => { if (d.open) pesqAbertas.add(p.k); else pesqAbertas.delete(p.k); };
-    t.append(el('b', '', p.titulo), el('div', 'muted small', `${quem(p.de)}${cur === 'all' && J.length > 1 ? ', ' + nome(p.j) : ''} · ${n} ${n === 1 ? 'apontamento' : 'apontamentos'} · atualizada ${ha(min(p.em))}`));
-    s.append(t, el('span', 'pq-s ' + (p.s === 'concluida' ? 'done' : 'run'), p.s === 'concluida' ? 'Concluída' : 'Em andamento')); d.append(s);
-    if (p.resultado) { const r = el('div', 'det'); r.append(el('b', '', 'Resultado'), el('p', '', p.resultado)); corpo.append(r); }
-    if (n) { const l = el('ul', 'log pq-l'); [...p.apontamentos].reverse().forEach(a => { const li = el('li'), h = el("time", "", diaHora(a.em)); h.dateTime = a.em; li.append(h, el('p', '', a.texto)); l.append(li); }); corpo.append(l); }
-    else if (!p.resultado) corpo.append(el('p', 'muted', 'Ainda sem apontamentos.'));
-    d.append(corpo); b.append(d);
+  const ordem = { wait: 0, run: 1, done: 2 }, conta = (l, e) => l.filter(p => p.e === e).length;
+  const grupos = [...new Set(v.map(p => p.tk))].map(tk => {
+    const l = v.filter(p => p.tk === tk).sort((a, b) => ordem[a.e] - ordem[b.e] || (a.em < b.em ? 1 : -1)), [j, id] = tk.split('/');
+    return { tk, l, n: (D.topicos?.[j] || []).find(t => t.id === id)?.nome || (id ? id : 'Sem tópico'), j };
+  }).sort((a, b) => (conta(b.l, 'wait') > 0) - (conta(a.l, 'wait') > 0) || (a.l[0].em < b.l[0].em ? 1 : -1));
+  const caixa = el('div', 'pq-g');
+  grupos.forEach(g => {
+    const t = el('details', 'panel pq-t'), s = el('summary'), b = el('b', '', g.n + (cur === 'all' && J.length > 1 ? ' · ' + nome(g.j) : '')), r = el('span', 'muted small');
+    r.textContent = ['wait', 'run', 'done'].map(e => [conta(g.l, e), e]).filter(x => x[0]).map(([n, e]) => `${n} ${e === 'wait' ? (n > 1 ? 'esperam você' : 'espera você') : e === 'run' ? 'em andamento' : n > 1 ? 'concluídas' : 'concluída'}`).join(' · ');
+    t.open = !topFechados.has(g.tk); t.ontoggle = () => { if (t.open) topFechados.delete(g.tk); else topFechados.add(g.tk); };
+    s.append(b, r); t.append(s);
+    g.l.forEach(p => {
+      const d = el('details', 'pq'), s = el('summary'), x = el('div'), n = (p.apontamentos || []).length, corpo = el('div', 'pq-c'), [cl, rot] = SP[p.e];
+      d.open = pesqAbertas.has(p.k); d.ontoggle = () => { if (d.open) pesqAbertas.add(p.k); else pesqAbertas.delete(p.k); };
+      x.append(el('b', '', p.titulo)); if (p.resposta) x.append(el('p', 'pq-r', p.resposta));
+      x.append(el('div', 'muted small', `${quem(p.de)} · ${n} ${n === 1 ? 'apontamento' : 'apontamentos'} · atualizada ${ha(min(p.em))}`));
+      s.append(x, el('span', 'pq-s ' + cl, rot)); d.append(s);
+      if (p.ped) corpo.append(btn('lk pq-p', 'Ver a pergunta', () => { cur = p.j; fr = null; open = p.ped.k; draw(); const y = $('b' + p.ped.k); if (y) { ir(y); y.focus({ preventScroll: true }); } }));
+      if (p.resultado) { const r = el('div', 'det'); r.append(el('b', '', 'Resultado'), el('p', '', p.resultado)); corpo.append(r); }
+      if (n) { const l = el('ul', 'log pq-l'); [...p.apontamentos].reverse().forEach(a => { const li = el('li'), h = el('time', '', diaHora(a.em)); h.dateTime = a.em; li.append(h, el('p', '', a.texto)); l.append(li); }); corpo.append(l); }
+      else if (!p.resultado) corpo.append(el('p', 'muted', 'Ainda sem apontamentos.'));
+      d.append(corpo); t.append(d);
+    });
+    caixa.append(t);
   });
-  c.replaceChildren(el('h2', '', 'Pesquisas'), b);
+  c.replaceChildren(el('h2', '', 'Pesquisas'), caixa);
 }
 
 /* ---------- desenhar sem tirar o foco de quem está escrevendo ---------- */
