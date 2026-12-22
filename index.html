@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com; media-src blob: data:; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com https://central.devtrails.com.br; media-src blob: data:; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <title>Central</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&family=JetBrains+Mono:wght@400&display=swap">
-<link rel="stylesheet" href="estilo.css?v=dc729b2098">
+<link rel="stylesheet" href="estilo.css?v=6aa6bd3ed4">
 </head>
 <body>
+<div id="faixa" class="faixa" role="status" hidden></div>
 <main>
   <header>
-    <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p><button type="button" class="lk small" id="voz" aria-pressed="false" hidden>Ligar a voz</button></div></div>
+    <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p><button type="button" class="lk small" id="voz" aria-pressed="false" hidden>Ligar a voz</button><div id="voz-prog" class="voz-prog" hidden></div></div></div>
     <form id="ask" hidden>
       <label for="novo">O que você precisa?</label>
       <input id="novo" maxlength="500" autocomplete="off">
@@ -29,6 +30,11 @@
     <p class="muted small">Fica guardada só neste aparelho e é enviada só ao GitHub.</p>
     <button class="btn go">Entrar</button>
   </form>
+  <div id="esqueleto" aria-hidden="true" hidden>
+    <div class="osso-l"><i class="osso a"></i><i class="osso b"></i></div>
+    <div class="osso-g"><i class="osso"></i><i class="osso"></i><i class="osso"></i><i class="osso"></i></div>
+    <i class="osso c"></i><i class="osso c"></i>
+  </div>
   <div id="app" hidden>
     <div class="projs" id="projs" role="group" aria-label="Filtrar por projeto"></div>
     <section id="frentes" class="frs" hidden></section>
@@ -37,14 +43,23 @@
     <section id="s-use" class="use" hidden></section>
     <div id="lists"></div>
     <section id="s-pesq" class="pesq" hidden></section>
-    <div><button type="button" class="lk" id="sair">Esquecer a chave neste aparelho</button></div>
+    <div id="rodape"><button type="button" class="lk" id="sair">Esquecer a chave neste aparelho</button><button type="button" class="lk" id="srv-abrir" aria-expanded="false">Servidor da Central</button></div>
+    <form id="servidor" class="panel" hidden>
+      <p id="srv-sit" class="muted" role="status"></p>
+      <label for="srv-end" title="Só a conversa e as respostas passam pelo servidor; o resto continua no GitHub.">Endereço do servidor</label>
+      <input id="srv-end" type="url" autocomplete="off" spellcheck="false" placeholder="https://central.devtrails.com.br">
+      <label for="srv-chave">Chave do servidor</label>
+      <div class="srv-chave"><input id="srv-chave" type="password" autocomplete="off" spellcheck="false"><button type="button" class="lk" id="srv-ver" aria-pressed="false">Mostrar</button></div>
+      <div class="srv-acao"><button class="btn go">Salvar e testar</button><span id="srv-msg" class="muted small" role="status"></span></div>
+      <button type="button" class="lk" id="srv-desligar" hidden>Desligar o servidor</button>
+    </form>
   </div>
 </main>
 <section id="conversa" class="conversa" aria-label="Conversa" hidden></section>
 <button class="btn go fab" id="fab" hidden>Pedir</button>
 <div class="toast" id="toast" hidden><span id="msg" role="status"></span><button id="undo">Desfazer</button></div>
-<script src="dados.js?v=dc729b2098"></script>
-<script src="app.js?v=dc729b2098"></script>
-<script src="cerebro.js?v=dc729b2098"></script>
+<script src="dados.js?v=6aa6bd3ed4"></script>
+<script src="app.js?v=6aa6bd3ed4"></script>
+<script src="cerebro.js?v=6aa6bd3ed4"></script>
 </body>
 </html>
