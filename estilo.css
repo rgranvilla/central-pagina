@@ -78,7 +78,7 @@ textarea{resize:vertical}
 .faixa{position:sticky;top:0;z-index:7;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:4px 10px;min-height:36px;padding:6px 16px;font-size:14px;font-weight:400;text-align:left;background:var(--warn-soft);color:var(--warn);border-bottom:1px solid var(--warn)}.faixa.bad{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}
 #rodape{display:flex;flex-wrap:wrap;gap:0 24px}.srv-chave{display:flex;gap:12px;align-items:center}.srv-chave input{flex:1}#servidor .go{justify-self:start}#servidor #srv-desligar{justify-self:start}#servidor p{margin:0}
 
-.faixa>i{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}.faixa b{font-weight:600}.faixa .btn{min-height:32px;padding:0 12px;font-size:13px;color:inherit;border-color:currentColor;background:none}
+.faixa>i{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}.faixa>span{flex:1 1 14rem;min-width:0}.faixa b{font-weight:600}.faixa .btn{min-height:32px;padding:0 12px;font-size:13px;color:inherit;border-color:currentColor;background:none}
 @keyframes pulso{50%{opacity:.45}}@keyframes acende{from{background-color:var(--accent-soft)}to{background-color:transparent}}
 #esqueleto{display:grid;gap:18px;min-width:0}#esqueleto[hidden]{display:none}
 .osso{display:block;background:var(--sunk);border-radius:12px;height:44px;animation:pulso 1.4s ease-in-out infinite}#esqueleto.parado .osso{animation:none}
