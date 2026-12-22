@@ -366,17 +366,21 @@ function juntarArquivos(lista) {
 const projDaConversa = () => cur !== 'all' ? cur : J.find(j => D.conversa?.[j.id]?.length)?.id || J[0]?.id;
 /* "limpar" guarda até onde a conversa foi limpa (marca no vista.json, vale em todos os aparelhos); nada é apagado */
 const limpaAte = j => [...Dados.marcas(D)].filter(k => k.startsWith(`limpa:${j}:`)).map(k => k.slice(j.length + 7)).sort().at(-1) || '';
+/* Ordem e "já vi" da conversa: pela hora do servidor + id (Dados.ordem), nunca só pelo id, que a sessão escolhe.
+   Marcas antigas (só o id, 13 dígitos) continuam valendo pela comparação antiga até serem trocadas. */
+const antiga = m => /^\d{13}-/.test(m);
+const depoisDe = (m, marca) => antiga(marca) ? m.id > marca : m.ord > marca;
 function falas(j) {
   const chegou = new Set((D.conversa?.[j] || []).map(([id]) => id)), ate = limpaAte(j);
-  return [...(D.conversa?.[j] || []).map(([id, m]) => ({ id, ...m, de: m.de || 'ricardo' })),
-    ...Dados.saida().filter(i => i.projeto === j && i.evento.tipo === 'conversa' && !chegou.has(i.id)).map(i => ({ id: i.id, ...i.evento, de: 'ricardo', pend: !i.foi, falhou: !i.foi && i.falhou, recusado: !!i.recusado }))]
-    .filter(m => m.id > ate).sort((a, b) => a.id < b.id ? -1 : 1);
+  return [...(D.conversa?.[j] || []).map(([id, m]) => ({ id, ...m, de: m.de || 'ricardo', ord: Dados.ordem(id, m) })),
+    ...Dados.saida().filter(i => i.projeto === j && i.evento.tipo === 'conversa' && !chegou.has(i.id)).map(i => ({ id: i.id, ...i.evento, de: 'ricardo', ord: Dados.ordem(i.id, i.evento), pend: !i.foi, falhou: !i.foi && i.falhou, recusado: !!i.recusado }))]
+    .filter(m => depoisDe(m, ate)).sort((a, b) => a.ord < b.ord ? -1 : 1);
 }
 function conversa() {
   const c = $('conversa'), j = projDaConversa(); c.hidden = !j; if (!j) return;
   const v = falas(j).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
-  if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).id);
-  const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && m.id > vista).length;
+  if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).ord);
+  const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && depoisDe(m, vista)).length;
   c.classList.toggle('aberta', cvAberta);
   const topo = el('div', 'cv-topo'), t = btn('cv-tit', '', () => { cvAberta = !cvAberta; localStorage.setItem(CV_ABERTA, cvAberta ? '1' : '0'); rolar = true; conversa(); $('cv-tit').focus(); });
   t.id = 'cv-tit'; t.setAttribute('aria-expanded', cvAberta); t.append(el('b', '', 'Conversa'));
@@ -386,7 +390,7 @@ function conversa() {
     const confirmar = Date.now() - limparEm < 5000, l = btn('lk cv-limpar', confirmar ? 'Confirmar limpeza' : 'Limpar', () => {
       if (Date.now() - limparEm >= 5000) { limparEm = Date.now(); conversa(); $('cv-limpar').focus(); setTimeout(() => { if (Date.now() - limparEm >= 5000) conversa(); }, 5100); return; }
       limparEm = 0; const velho = [...Dados.marcas(D)].filter(k => k.startsWith(`limpa:${j}:`));
-      velho.forEach(k => Dados.marcar(k, false)); Dados.marcar(`limpa:${j}:${v.at(-1).id}`, true); conversa(); dizer('Conversa limpa. As sessões continuam com o histórico.');
+      velho.forEach(k => Dados.marcar(k, false)); Dados.marcar(`limpa:${j}:${v.at(-1).ord}`, true); conversa(); dizer('Conversa limpa. As sessões continuam com o histórico.');
     });
     l.id = 'cv-limpar'; l.title = 'Some da tela em todos os aparelhos. Nada é apagado do histórico.'; topo.append(l);
   }
@@ -517,8 +521,9 @@ const Voz = (() => {
     for (const j of J) {
       const k = 'central.ouvida-conversa.' + j.id, c = D.conversa?.[j.id] || [], ultima = localStorage.getItem(k);
       if (c.length) {
-        if (ultima !== null) c.filter(([id, m]) => id > ultima && m.de !== 'ricardo').forEach(([id, m]) => { v.push([j.id, id + '.m4a', m.texto, m.de, !!m.de && !!m.texto?.trim() && Date.now() - parseInt(id) <= HORA]); rolar = true; });
-        localStorage.setItem(k, c.at(-1)[0]);
+        const ords = c.map(([id, m]) => Dados.ordem(id, m));
+        if (ultima !== null) c.filter(([id, m]) => depoisDe({ id, ord: Dados.ordem(id, m) }, ultima) && m.de !== 'ricardo').forEach(([id, m]) => { v.push([j.id, id + '.m4a', m.texto, m.de, !!m.de && !!m.texto?.trim() && Date.now() - (m.srvEm ? Date.parse(m.srvEm) : parseInt(id)) <= HORA]); rolar = true; });
+        localStorage.setItem(k, ords.reduce((x, y) => x > y ? x : y));   // a maior hora do servidor já vista, não o último id
       }
     }
     for (const p of P.filter(p => p.s === 'wait' && p.q && p.de && soltas(p))) v.push([p.j, `pedido-${p.id}-${await sha(`${p.t}\n${p.q}`)}.m4a`, `Ricardo, preciso de você. ${p.t}. ${p.q}`, p.de, ['ravel', 'satie'].includes(p.de)]);
