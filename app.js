@@ -335,7 +335,7 @@ function draw() {
   const L = $('lists');
   if (painelOn) { const C = B, D3 = el('div'); [...B.children].forEach(s => { if (s.id === 's-queue' || s.id === 's-done') D3.append(s); }); L.className = 'tres'; L.replaceChildren(A, ...[C, D3].filter(c => c.children.length)); }
   else { L.className = B.children.length ? '' : 'one'; L.replaceChildren(A, ...(B.children.length ? [B] : [])); }
-  equipe();
+  equipe(); abaPainel();
   mudados.clear();
 }
 function redesenhar() {
@@ -445,7 +445,7 @@ function conversa() {
   const v = falas(j).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
   if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).ord);
   const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && depoisDe(m, vista)).length;
-  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta);
+  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
   const topo = el('div', 'cv-topo'), t = btn('cv-tit', '', () => { cvAberta = !cvAberta; localStorage.setItem(CV_ABERTA, cvAberta ? '1' : '0'); rolar = true; conversa(); $('cv-tit').focus(); });
   t.id = 'cv-tit'; t.setAttribute('aria-expanded', cvAberta); t.append(el('b', '', 'Conversa'));
   if (naoLidas) { const e = el('em', '', naoLidas); e.setAttribute('aria-label', `${naoLidas} nova${naoLidas > 1 ? 's' : ''}`); t.append(e); }
@@ -817,6 +817,16 @@ function acomodar() {
   } else { $('equipe').hidden = true; while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } const v = [$('voz'), $('voz-prog')]; $('voz-bloco')?.remove(); $('estado').parentNode.append(...v); p.replaceChildren(); }
   if (!$('voz').hidden) vozRetexto();
 }
+/* com a conversa aberta, o painel sai de cena e fica uma aba na borda; clicar traz o painel por cima, com sombra */
+function painelSobre(on) {
+  document.body.classList.toggle('painel-sobre', on); $('aba-painel').setAttribute('aria-expanded', on);
+  if (on) $('painel').querySelector('.p-fechar')?.focus({ preventScroll: true }); else if (document.activeElement?.closest?.('#painel') || document.activeElement === document.body) $('aba-painel').focus({ preventScroll: true });
+}
+$('aba-painel').onclick = () => painelSobre(!document.body.classList.contains('painel-sobre'));
+function abaPainel() {
+  const b = $('aba-painel'), n = V().filter(p => p.s === 'wait').length, e = $('aba-n'); b.hidden = !(painelOn && cvAberta); e.textContent = n || ''; e.hidden = !n;
+  b.setAttribute('aria-label', n ? `Mostrar o painel. ${n} ${n > 1 ? 'esperam' : 'espera'} você` : 'Mostrar o painel'); b.title = 'Mostrar o painel';
+}
 function levar(id) { const n = $(id), m = document.createComment(id); n.replaceWith(m); lugares.push([n, m]); return n; }
 function textoVoz(on) { return painelOn ? (on ? 'ligada' : 'desligada') : on ? 'Voz ligada' : 'Ligar a voz'; }
 function vozBloco() { const d = el('div', 'p-voz'), l = el('div', 'p-voz-l'); d.id = 'voz-bloco'; l.append(el('span', '', 'Voz'), $('voz')); d.append(l, $('voz-prog')); return d; }
@@ -824,9 +834,10 @@ function vozRetexto() { const b = $('voz'); b.textContent = textoVoz(b.getAttrib
 function painelNav() {
   const n = el('div', 'p-nav'); n.setAttribute('role', 'group'); n.setAttribute('aria-label', 'Seção');
   const m = btn('', 'Mesa', () => { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); }), q = btn('', 'Pesquisas', () => { const e = $('s-pesq'); if (e && !e.hidden) ir(e); });
-  m.setAttribute('aria-pressed', true); q.setAttribute('aria-pressed', false); n.append(m, q); return n;
+  m.setAttribute('aria-pressed', true); q.setAttribute('aria-pressed', false); n.append(m, q);
+  const f = btn('lk p-fechar', 'Recolher o painel', () => painelSobre(false)), d = el('div', 'p-topo'); d.append(f, n); return d;
 }
-addEventListener('keydown', e => { if (e.key === 'Escape' && cvAberta && painelOn && !matchMedia('(min-width:1500px)').matches && $('conversa').contains(document.activeElement)) { $('cv-tit').click(); return; } if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && painelOn) { e.preventDefault(); $('novo').focus(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('painel-sobre')) { painelSobre(false); return; } if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && painelOn) { e.preventDefault(); $('novo').focus(); } });
 Voz.aoMudar(() => { if (D) pintarFala(); });
 larga.addEventListener('change', () => { acomodar(); if (D && dentroAgora) draw(); });
 let lendo = false;

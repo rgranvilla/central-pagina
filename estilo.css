@@ -148,8 +148,20 @@ header>#projs{grid-column:2;grid-row:1;justify-self:end;max-width:460px;min-widt
 .conversa{right:20px;bottom:20px;width:min(360px,calc(100vw - 40px));border-radius:16px;box-shadow:0 18px 48px #0007}.conversa.aberta{height:min(640px,calc(100vh - 40px))}.conversa:not(.aberta){width:auto;min-width:200px}
 .cv-cab{display:block}
 }
-@media(min-width:1500px){body.cv-aberta main{padding-right:404px}}
-@media(min-width:1500px) and (max-width:1799px){
+/* Mesa, M3 (desliza): com a conversa aberta, o painel sai de cena, fica a aba de 44 px e a Mesa ganha a margem da conversa */
+.aba-painel,.p-fechar{display:none}
+@media(min-width:1280px){
+body.cv-aberta main{padding-right:404px;grid-template-columns:44px minmax(0,1fr)}
+body.cv-aberta .aba-painel{display:flex;align-self:stretch;flex-direction:column;align-items:center;gap:14px;padding:22px 0;border:0;border-right:1px solid var(--line);background:var(--panel);color:var(--muted);min-height:calc(100vh - 80px);border-radius:12px}
+.aba-painel:hover{color:var(--fg)}.aba-painel[hidden]{display:none}
+.aba-seta{width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-top:3px}
+.aba-n{background:var(--warn);color:var(--bg);font:700 12px var(--body);padding:1px 7px;border-radius:10px}.aba-t{writing-mode:vertical-rl;font-size:12px;letter-spacing:.04em}
+body.cv-aberta .painel{position:fixed;left:0;top:0;bottom:0;width:300px;max-height:none;z-index:9;background:var(--panel);border-right:1px solid var(--line);padding:22px 16px;transform:translateX(-102%);visibility:hidden;box-shadow:none;align-content:start}
+body.cv-aberta.painel-sobre .painel{transform:none;visibility:visible;box-shadow:18px 0 48px #0008}
+body.cv-aberta .p-fechar{display:inline-block;justify-self:end;min-height:32px;font-size:13px}.p-topo{display:grid;gap:8px}
+@media(prefers-reduced-motion:no-preference){body.cv-aberta .painel{transition:transform .26s ease,visibility 0s linear .26s,box-shadow .26s}body.cv-aberta.painel-sobre .painel{transition:transform .26s ease,visibility 0s,box-shadow .26s}}
+}
+@media(min-width:1280px) and (max-width:1439px){
 body.cv-aberta header{grid-template-columns:minmax(0,1fr) 200px}
 body.cv-aberta .brand canvas{grid-column:2;grid-row:1/span 4;width:200px;height:140px}
 body.cv-aberta header>#projs{grid-column:1;grid-row:2;justify-self:start}
