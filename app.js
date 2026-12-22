@@ -84,13 +84,16 @@ const RC = { pend: 'Enviando em instantes', falha: 'Guardada neste aparelho: sai
 function item(p) {
   const w = el('div', 'cartao' + (p.s === 'wait' ? ' espera' : '')), ab = open === p.k || (painelOn && p.s === 'wait'), b = btn('row', '', () => { open = ab ? null : p.k; draw(); $('b' + p.k).focus(); }), t = el('b'), f = F.find(x => x.k === p.f);
   t.append(p.t); b.id = 'b' + p.k; b.setAttribute('aria-expanded', ab); if (mudados.has(p.k)) b.classList.add('acende');
+  const tg = painelOn ? el('span', 'tags') : t;
   const cf = Dados.saida().find(i => i.conflito && i.projeto === p.j && i.evento.pedido === p.id);
-  if (cf) t.append(el('span', 'stuck', 'Resposta não gravada'));
-  if (cur === 'all') t.append(el('span', 'pj', nome(p.j)));
-  if (f) { const x = el('span', 'pj'), i = el('i', 'fd'); i.style.setProperty('--c', f.cor); x.append(i, f.nome); t.append(x); }
-  if (p.de) t.append(el('span', 'pj de', quem(p.de)));
-  if (p.s === 'run' && p.m >= DIA) t.append(el('span', 'stuck', 'Parado ' + ha(p.m)));
-  b.append(t, el('span', 'n', ha(p.m)), el('span', 'u', p.q || p.l[0]?.[1] || '')); w.append(b);
+  if (cf) tg.append(el('span', 'stuck', 'Resposta não gravada'));
+  if (cur === 'all') tg.append(el('span', 'pj', nome(p.j)));
+  if (f) { const x = el('span', 'pj'), i = el('i', 'fd'); i.style.setProperty('--c', f.cor); x.append(i, f.nome); tg.append(x); }
+  if (p.de) tg.append(el('span', 'pj de', quem(p.de)));
+  if (p.s === 'run' && p.m >= DIA) tg.append(el('span', 'stuck', 'Parado ' + ha(p.m)));
+  if (painelOn && p.s === 'queue') { const pos = fila(V().filter(x => x.s === 'queue')).findIndex(x => x.k === p.k) + 1; if (pos) tg.prepend(el('span', 'pos', pos + 'º na fila')); }
+  b.append(t, el('span', 'n', ha(p.m))); if (painelOn) b.append(tg); b.append(el('span', 'u', p.q || p.l[0]?.[1] || '')); w.append(b);
+  if (painelOn && p.s === 'queue' && !ab && fila(V().filter(x => x.s === 'queue'))[0]?.k !== p.k) w.append(btn('lk fp', 'Fazer primeiro', () => agir(p, { tipo: 'primeiro' }, 'Agora é o primeiro da fila.')));
   if (!ab) return w;
   const d = el('div', 'open');
   if (p.c) d.append(el('p', 'ctx', p.c));

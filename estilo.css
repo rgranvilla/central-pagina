@@ -133,4 +133,7 @@ header>#projs{grid-column:2;grid-row:1;justify-self:end;max-width:460px;min-widt
 .cartao .opts{display:flex;flex-wrap:wrap}.cartao .opts .btn{min-height:44px;font-weight:600}
 .cartao .open{padding-top:2px}
 .cartao .stuck{background:var(--warn-soft);color:var(--warn)}
+.cartao .tags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cartao .tags .pj,.cartao .tags .stuck{margin-left:0}.cartao .row>b{min-width:0}
+.cartao .pos{font:600 12px var(--body);color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px;white-space:nowrap}
+.cartao .fp{margin:-6px 0 4px 16px;min-height:32px;font-size:13px}
 }
