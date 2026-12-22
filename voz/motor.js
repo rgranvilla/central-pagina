@@ -42,7 +42,7 @@ async function baixar(url, aoProgresso) {
   const leitor = r.body.getReader();
   for (;;) {
     const { done, value } = await leitor.read(); if (done) break;
-    partes.push(value); lido += value.length; if (total) aoProgresso?.(lido / total);
+    partes.push(value); lido += value.length; if (total) aoProgresso?.(Math.min(1, lido / total));   // com compressão, lido (descomprimido) passa do content-length
   }
   const b = new Uint8Array(lido); let o = 0; for (const p of partes) { b.set(p, o); o += p.length; }
   return b;
