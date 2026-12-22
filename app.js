@@ -423,10 +423,17 @@ function conversa() {
     l.id = 'cv-limpar'; l.title = 'Some da tela em todos os aparelhos. Nada é apagado do histórico.'; topo.append(l);
   }
   if (!cvAberta) { c.replaceChildren(topo); return; }
+  /* nada mudou para quem olha (mesmas mensagens e situações, mesmo minuto): não reconstrói, e a rolagem de quem lê as antigas nem é tocada */
+  const S0 = Dados.servidor, assinatura = JSON.stringify([j, naoLidas, Math.floor(Date.now() / 60000), S0.ativo(), S0.pausado?.(), anexosPend.length, subindo, limparEm > 0, (c._novas || []).length, v.map(m => [m.id, m.pend, m.falhou, m.recusado, m.copiado, !!m.conflito])]);
+  const velha = c.querySelector('.cv-lista');
+  if (velha && !rolar && c._assinatura === assinatura) return;
+  c._assinatura = assinatura;
+  /* a posição vem da própria lista, no instante de reconstruir (não de um valor guardado antes) */
+  const noFim = !velha || velha.scrollHeight - velha.clientHeight - velha.scrollTop <= 8, topoVivo = velha ? velha.scrollTop : 0;
   const lista = el('div', 'cv-lista'); lista.setAttribute('role', 'log'); lista.setAttribute('aria-label', 'Mensagens');
   /* mensagem nova: acende por 2 s; se a pessoa subiu a lista, a tela não rola e uma pílula avisa */
   const jaVistas = c._vistas, ult = v.at(-1), chegou = c._ultima ? v.filter(m => m.id > c._ultima && m.de !== 'ricardo') : [];
-  const seguir = rolar || (ult && c._ultima && ult.id > c._ultima && (c._topo === undefined || ult.de === 'ricardo'));
+  const seguir = rolar || (ult && c._ultima && ult.id > c._ultima && (noFim || ult.de === 'ricardo'));
   c._novas = seguir ? [] : [...(c._novas || []), ...chegou];
   c._vistas = new Set(v.map(m => m.id));
   if (!v.length) lista.append(el('p', 'empty', 'Nenhuma mensagem ainda.'));
@@ -488,12 +495,13 @@ function conversa() {
   const nos = [topo, lista];
   if (c._novas.length) {
     const quem1 = new Set(c._novas.map(m => m.de)), n = c._novas.length;
-    nos.push(btn('cv-nova', `${n} ${n > 1 ? 'mensagens novas' : 'mensagem nova'}${quem1.size === 1 ? ' do ' + quem([...quem1][0]) : ''} ↓`, () => { c._novas = []; c._topo = undefined; c.querySelector('.cv-nova')?.remove(); lista.scrollTop = lista.scrollHeight; $('cv-texto')?.focus({ preventScroll: true }); }));
+    nos.push(btn('cv-nova', `${n} ${n > 1 ? 'mensagens novas' : 'mensagem nova'}${quem1.size === 1 ? ' do ' + quem([...quem1][0]) : ''} ↓`, () => { c._novas = []; c.querySelector('.cv-nova')?.remove(); lista.scrollTop = lista.scrollHeight; $('cv-texto')?.focus({ preventScroll: true }); }));
   }
   c.replaceChildren(...nos, g);
   const fim = lista.scrollHeight - lista.clientHeight;
-  if (rolar || seguir) { lista.scrollTop = fim; rolar = false; if (seguir) c._topo = undefined; } else lista.scrollTop = Math.min(c._topo ?? fim, fim);
-  c._ultima = v.at(-1)?.id; lista.onscroll = () => { c._topo = lista.scrollTop; if (lista.scrollTop >= fim - 8) { c._topo = undefined; if (c._novas.length) { c._novas = []; c.querySelector('.cv-nova')?.remove(); } } };
+  /* no fim (ou ao enviar/abrir): fica no fim; rolado para cima: a posição de antes, mesmo com o DOM novo */
+  if (rolar || seguir || noFim) { lista.scrollTop = fim; rolar = false; } else lista.scrollTop = Math.min(topoVivo, fim);
+  c._ultima = v.at(-1)?.id; lista.onscroll = () => { if (lista.scrollHeight - lista.clientHeight - lista.scrollTop <= 8 && c._novas.length) { c._novas = []; c.querySelector('.cv-nova')?.remove(); c._assinatura = null; } };
 }
 
 /* ---------- voz: lê em voz alta cada pergunta nova, com uma voz para cada sessão ---------- */
