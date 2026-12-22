@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com; media-src blob: data:; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com https://central.devtrails.com.br; media-src blob: data:; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <title>Central</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&family=JetBrains+Mono:wght@400&display=swap">
 <link rel="stylesheet" href="estilo.css?v=95699fc8d3">
@@ -37,7 +37,16 @@
     <section id="s-use" class="use" hidden></section>
     <div id="lists"></div>
     <section id="s-pesq" class="pesq" hidden></section>
-    <div><button type="button" class="lk" id="sair">Esquecer a chave neste aparelho</button></div>
+    <div><button type="button" class="lk" id="sair">Esquecer a chave neste aparelho</button> <button type="button" class="lk" id="srv-abrir" aria-expanded="false">Servidor da Central</button></div>
+    <form id="servidor" class="panel" hidden>
+      <label for="srv-end">Endereço do servidor</label>
+      <input id="srv-end" type="url" autocomplete="off" spellcheck="false" placeholder="https://central.devtrails.com.br">
+      <label for="srv-chave">Chave do servidor</label>
+      <input id="srv-chave" type="password" autocomplete="off" spellcheck="false">
+      <p class="muted small">Opcional. Fica guardada só neste aparelho. Com ela, só a conversa e as respostas passam pelo servidor; o resto continua no GitHub.</p>
+      <button class="btn go">Ligar</button>
+      <button type="button" class="btn" id="srv-desligar">Desligar</button>
+    </form>
   </div>
 </main>
 <section id="conversa" class="conversa" aria-label="Conversa" hidden></section>

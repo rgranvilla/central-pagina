@@ -63,7 +63,7 @@ const Dados = (() => {
     const conversa = {};
     for (const e of r.conversa?.entries || []) conversa[semJson(e.name)] = await falas(e.object?.entries || []);
     const porProjeto = (t, f) => Object.fromEntries((t?.entries || []).map(e => [semJson(e.name), f(e.object)]));
-    return {
+    const d = {
       versao: r.ref?.target.oid, projetos: json(r.projetos?.text, []), projetosOid: r.projetos?.oid,
       marcas: json(r.vista?.text, {}).marcas || [],
       frentes: porProjeto(r.frentes, x => json(x?.text, [])), topicos: porProjeto(r.topicos, x => json(x?.text, [])),
@@ -72,6 +72,8 @@ const Dados = (() => {
       audio: porProjeto(r.audio, x => (x?.entries || []).map(e => e.name)),
       lidas: porProjeto(r.lidas, x => new Set((x?.entries || []).map(e => semJson(e.name)))),
     };
+    await Srv.garantir();   // sem servidor configurado, não faz nada; com ele fora do ar, segue só com o GitHub
+    return Srv.sobre(d);
   }
 
   async function arquivo(caminho, tipo) {
@@ -91,6 +93,125 @@ const Dados = (() => {
     method: 'PUT', ...(extra.keepalive ? { keepalive: true } : {}),
     body: JSON.stringify({ message: mensagem, branch: RAMO, content: b64(JSON.stringify(conteudo)), ...(extra.sha ? { sha: extra.sha } : {}) }),
   });
+
+  /* ---------- Transporte do servidor (só conversa/, respostas/ e lidas/) ----------
+     Ligado só quando há endereço e chave do servidor neste aparelho; sem eles, nada daqui roda e a página fala só com o
+     GitHub. Carga inicial por GET /v1/docs?prefixo=, depois o fluxo GET /v1/eventos lido com fetch (a chave vai no
+     cabeçalho, nunca na URL; por isso não é EventSource). O evento só traz o caminho: o documento é buscado em seguida. */
+  const SRV_END = 'central.servidor.endereco', SRV_CHAVE = 'central.servidor.chave';
+  const Srv = (() => {
+    const PASTAS = ['conversa', 'respostas', 'lidas'], VIDA = 60000;   // sem sinal por ~60 s: reconecta (o servidor manda um a cada 25 s)
+    const vazio = () => ({ conversa: {}, respostas: {}, lidas: {} });
+    let docs = vazio(), seq = null, carregando = null, ciclo = 0, ctl = null, falhas = 0, conexao = 'desligado', aoEvento = () => {}, aoConexao = () => {};
+    const endereco = () => localStorage.getItem(SRV_END), chave = () => localStorage.getItem(SRV_CHAVE);
+    const ativo = () => !!(endereco() && chave());
+    const normalizar = t => { try { const u = new URL(t.trim()); return /^https?:$/.test(u.protocol) ? u.origin : null; } catch { return null; } };
+    const mudou = c => { if (c !== conexao) { conexao = c; aoConexao(c); } };
+    const dormir = ms => new Promise(r => setTimeout(r, ms));
+
+    async function pedir(caminho, opcoes = {}) {
+      const { corpo, cabecalhos, ...resto } = opcoes;
+      const r = await fetch(endereco() + caminho, {
+        cache: 'no-store', signal: AbortSignal.timeout(20000), ...resto, ...(corpo !== undefined ? { body: JSON.stringify(corpo) } : {}),
+        headers: { Authorization: `Bearer ${chave()}`, Accept: 'application/json', ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}), ...cabecalhos },
+      });
+      if (!r.ok) throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status });
+      try { return await r.json(); } catch { throw Object.assign(new Error('servidor: resposta cortada'), { status: 502 }); }
+    }
+    function guardar(doc, onde = docs) {
+      const [pasta, proj, id, ...resto] = doc.caminho.split('/');
+      if (!PASTAS.includes(pasta) || !proj || !id || resto.length) return false;
+      ((onde[pasta][proj] ??= {}))[id] = doc.conteudo; return true;
+    }
+    async function carregar() {
+      const rs = await Promise.all(PASTAS.map(p => pedir(`/v1/docs?prefixo=${p}/`)));
+      const novo = vazio(); rs.forEach(r => (r.docs || []).forEach(d => guardar(d, novo)));
+      docs = novo; seq = Math.min(...rs.map(r => r.seq ?? 0));   // o menor: o que mudou entre uma leitura e outra volta pelo fluxo (aplicar repetido não custa nada)
+    }
+    const garantir = async () => {
+      if (!ativo() || seq !== null) return;
+      try { await (carregando ??= carregar().finally(() => { carregando = null; })); } catch { /* o ciclo do fluxo tenta de novo */ }
+    };
+    /* sobrepõe o que veio do servidor ao que veio do GitHub: união por id, o servidor vale em caso de igualdade */
+    function sobre(d) {
+      if (!ativo()) return d;
+      for (const [proj, m] of Object.entries(docs.lidas)) d.lidas[proj] = new Set([...(d.lidas[proj] || []), ...Object.keys(m)]);
+      for (const pasta of ['conversa', 'respostas']) for (const [proj, m] of Object.entries(docs[pasta])) {
+        const antes = (d[pasta][proj] || []).filter(([id]) => !(id in m));
+        d[pasta][proj] = [...antes, ...Object.entries(m)].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).slice(pasta === 'conversa' ? -FALAS : 0);
+      }
+      return d;
+    }
+    /* lê o fluxo até ele acabar ou ficar mudo; aplica os eventos de cada pedaço juntos e só então avança o Last-Event-ID */
+    async function fluxo(ac, meu) {
+      const r = await fetch(endereco() + '/v1/eventos', {
+        cache: 'no-store', signal: ac.signal,
+        headers: { Authorization: `Bearer ${chave()}`, Accept: 'text/event-stream', ...(seq !== null ? { 'Last-Event-ID': String(seq) } : {}) } });
+      if (!r.ok) throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status });
+      const leitor = r.body.getReader(), dec = new TextDecoder();
+      let resto = '', vivo, primeiro = true;
+      const armar = () => { clearTimeout(vivo); vivo = setTimeout(() => ac.abort(), VIDA); };
+      armar();
+      try {
+        for (;;) {
+          const { done, value } = await leitor.read();
+          if (done) return;
+          armar();
+          if (primeiro) { primeiro = false; falhas = 0; mudou('ok'); }
+          resto += dec.decode(value, { stream: true }).replace(/\r\n?/g, '\n');
+          const blocos = resto.split('\n\n'); resto = blocos.pop();
+          const evs = [];
+          for (const b of blocos) {
+            let id = null, dado = '';
+            for (const l of b.split('\n')) { if (l.startsWith('id:')) id = parseInt(l.slice(3), 10); else if (l.startsWith('data:')) dado += l.slice(5).trim(); }
+            if (id === null || !dado) continue;   // comentário (sinal de vida) ou bloco sem evento
+            try { evs.push({ id, ...JSON.parse(dado) }); } catch { /* evento ilegível: o servidor reenvia depois da reconexão */ }
+          }
+          if (!evs.length) continue;
+          const caminhos = [...new Set(evs.map(e => e.caminho).filter(c => PASTAS.includes(c?.split('/')[0])))];
+          const lidos = await Promise.all(caminhos.map(c => pedir(`/v1/docs/${c.split('/').map(encodeURIComponent).join('/')}`).catch(e => { if (e.status === 404) return null; throw e; })));
+          if (meu !== ciclo) return;
+          let novo = false; lidos.forEach(x => { if (x && guardar(x)) novo = true; });
+          seq = Math.max(seq ?? 0, ...evs.map(e => e.id));
+          if (novo) aoEvento();
+        }
+      } finally { clearTimeout(vivo); }
+    }
+    async function manter(meu) {
+      let recuo = 1000;
+      while (meu === ciclo && ativo()) {
+        ctl = new AbortController(); const inicio = Date.now();
+        try {
+          if (seq === null) { await (carregando ??= carregar().finally(() => { carregando = null; })); aoEvento(); }
+          await fluxo(ctl, meu);
+        } catch (e) {
+          if (meu !== ciclo) return;
+          if (e.status === 401 || e.status === 403) { mudou('chave'); return; }   // chave recusada: não adianta insistir
+          if (e.status === 410) seq = null;                                       // o servidor não guarda mais esse ponto: recarrega tudo
+        }
+        if (meu !== ciclo) return;
+        if (Date.now() - inicio > 10000) recuo = 1000;
+        falhas++; mudou(falhas >= 3 ? 'caiu' : 'reconectando');
+        await dormir(recuo * (0.75 + Math.random() * 0.5)); recuo = Math.min(recuo * 2, 30000);
+      }
+    }
+    function ligar() {
+      parar(); if (!ativo()) return;
+      falhas = 0; mudou('ligando'); manter(++ciclo);
+    }
+    function parar() { ciclo++; ctl?.abort(); ctl = null; docs = vazio(); seq = null; carregando = null; mudou('desligado'); }
+    /* grava um documento novo, com a chave de idempotência do item da caixa de saída (o mesmo envio repetido não duplica) */
+    async function gravar(caminho, conteudo, idem, keepalive) {
+      try {
+        const r = await pedir(`/v1/docs/${caminho}`, { method: 'PUT', corpo: { conteudo, versao_esperada: null }, cabecalhos: { 'Idempotency-Key': idem }, ...(keepalive ? { keepalive: true } : {}) });
+        return r;
+      } catch (e) { if (e.status === 409) return null; throw e; }   // já existe: chegou numa tentativa anterior
+    }
+    const configurar = (end, ch) => { const e = normalizar(end || ''); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); ligar(); return true; };
+    const esquecer = () => { localStorage.removeItem(SRV_END); localStorage.removeItem(SRV_CHAVE); parar(); };
+    return { ativo, endereco, garantir, sobre, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null,
+      aoEvento: f => { aoEvento = f; }, aoConexao: f => { aoConexao = f; } };
+  })();
 
   /* Caixa de saída: fica no aparelho até o GitHub confirmar. Fechar a página não perde nada. */
   const saida = () => json(localStorage.getItem(SAIDA), []);
@@ -112,22 +233,28 @@ const Dados = (() => {
     try {
       for (const { id } of saida()) {
         const i = saida().find(x => x.id === id);
-        if (!i || i.foi || (!jaja && i.ate > Date.now())) continue;
+        if (!i || i.foi || i.recusado || (!jaja && i.ate > Date.now())) continue;
         trocar(id, { indo: true });
         for (let t = 0; ; t++) {
           try {
             const pasta = i.evento.tipo === 'conversa' ? 'conversa' : 'respostas';
             const { tipo, ...fala } = i.evento;
-            await gravar(`${pasta}/${i.projeto}/${i.id}.json`, pasta === 'conversa' ? fala : i.evento, `${pasta} ${i.projeto}/${i.id}`, { keepalive: jaja });
+            if (Srv.ativo()) {
+              // o servidor define o autor pela chave: `de` não é enviado; a mesma chave de idempotência a cada tentativa
+              const { de, ...semDe } = pasta === 'conversa' ? fala : i.evento;
+              await Srv.gravar(`${pasta}/${i.projeto}/${i.id}`, semDe, i.id, jaja);
+            } else await gravar(`${pasta}/${i.projeto}/${i.id}.json`, pasta === 'conversa' ? fala : i.evento, `${pasta} ${i.projeto}/${i.id}`, { keepalive: jaja });
             break;
           } catch (e) {
+            if (e.status === 422 && Srv.ativo()) { trocar(id, { indo: false, falhou: true, recusado: true }); break; }   // o servidor recusou o texto: não repete
             if (e.status === 422) break;               // já tinha chegado
             if (e.status === 409 && t < 8) { await new Promise(r => setTimeout(r, 600 * (t + 1) + Math.random() * 400)); continue; }  // outra gravação ao mesmo tempo
             trocar(id, { indo: false, falhou: true }); throw e;
           }
         }
         // `foi` mantém a resposta na tela até a próxima leitura trazê-la do GitHub
-        trocar(id, { foi: true }); mudou = true;
+        if (!saida().find(x => x.id === id)?.recusado) trocar(id, { foi: true });
+        mudou = true;
       }
       espera = 0;
     } catch {
@@ -175,5 +302,5 @@ const Dados = (() => {
     const atual = await tudo();
     await gravar('projetos.json', [...atual.projetos, { id, nome }], `projeto ${id}`, { sha: atual.projetosOid });
   }
-  return { CHAVE, versao, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, concluirFrente, novoProjeto, aoMudar: f => { aoMudar = f; } };
+  return { CHAVE, servidor: Srv, versao, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, concluirFrente, novoProjeto, aoMudar: f => { aoMudar = f; } };
 })();

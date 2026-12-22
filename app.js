@@ -565,7 +565,14 @@ const Voz = (() => {
 })();
 
 /* ---------- entrar e manter em dia ---------- */
-const estado = (t, falha) => { $('estado').textContent = t; $('estado').classList.toggle('falha', !!falha); };
+/* a linha de estado ganha, quando o servidor está configurado, o que ele está fazendo; o resto da página não muda */
+let estadoTexto = '', estadoFalha = false;
+const SERVIDOR = { reconectando: ' · servidor: reconectando…', caiu: ' · sem conexão com o servidor', chave: ' · a chave do servidor não vale' };
+function pintarEstado() {
+  const c = Dados.servidor.conexao();
+  $('estado').textContent = estadoTexto + (SERVIDOR[c] || ''); $('estado').classList.toggle('falha', estadoFalha || c === 'caiu' || c === 'chave');
+}
+const estado = (t, falha) => { estadoTexto = t; estadoFalha = !!falha; pintarEstado(); };
 function mostrar(dentro) { $('entrar').hidden = dentro; $('app').hidden = $('ask').hidden = $('fab').hidden = !dentro; }
 let lendo = false;
 async function ler(forcar) {
@@ -589,13 +596,32 @@ async function ler(forcar) {
 function iniciar() {
   if (!localStorage.getItem(Dados.CHAVE)) { mostrar(false); return; }
   $('entrar').hidden = true; estado('Carregando…'); ler(true); Dados.enviar();
+  Dados.servidor.ligar();   // sem servidor configurado, não faz nada
 }
+/* o que chega pelo fluxo do servidor entra na hora: a conversa, as respostas e a voz não esperam a leitura periódica */
+Dados.servidor.aoEvento(() => {
+  if (!D) return;
+  Dados.servidor.sobre(D); Dados.limpar(D);
+  if (document.activeElement?.matches('input,textarea,select')) montar(); else redesenhar();   // montar() também avisa a voz
+});
+Dados.servidor.aoConexao(pintarEstado);
+$('srv-abrir').onclick = () => {
+  const f = $('servidor'); f.hidden = !f.hidden; $('srv-abrir').setAttribute('aria-expanded', !f.hidden);
+  if (!f.hidden) { $('srv-end').value = Dados.servidor.endereco() || ''; $('srv-chave').value = ''; $('srv-end').focus(); }
+};
+$('servidor').onsubmit = e => {
+  e.preventDefault();
+  const chave = $('srv-chave').value.trim() || (Dados.servidor.ativo() ? localStorage.getItem('central.servidor.chave') : '');
+  if (!Dados.servidor.configurar($('srv-end').value, chave)) { dizer('Confira o endereço (https://…) e a chave do servidor.'); return; }
+  $('srv-chave').value = ''; $('servidor').hidden = true; $('srv-abrir').setAttribute('aria-expanded', 'false'); ler(true); dizer('Servidor ligado.');
+};
+$('srv-desligar').onclick = () => { Dados.servidor.esquecer(); $('srv-chave').value = ''; $('servidor').hidden = true; $('srv-abrir').setAttribute('aria-expanded', 'false'); ler(true); dizer('Servidor desligado. A página volta a usar só o GitHub.'); };
 Dados.aoMudar(() => { redesenhar(); ler(true); });
 $('entrar').onsubmit = e => { e.preventDefault(); localStorage.setItem(Dados.CHAVE, $('chave').value.trim()); $('chave').value = ''; iniciar(); };
 $('sair').onclick = async () => {
   await Dados.enviar(true);
   if (Dados.saida().some(i => !i.foi)) { dizer('Há resposta ainda não enviada. Tente de novo com conexão.'); return; }
-  localStorage.removeItem(Dados.CHAVE); D = null; mostrar(false); estado('Chave esquecida neste aparelho.');
+  localStorage.removeItem(Dados.CHAVE); Dados.servidor.esquecer(); D = null; mostrar(false); estado('Chave esquecida neste aparelho.');
 };
 let volta = 0;   // com a voz ligada, lê a cada 4 s, inclusive em outra aba; sem ela, a cada 20 s com a aba à vista
 setInterval(() => { volta++; if (Voz.ligada() || (!document.hidden && volta % 5 === 0)) ler(); }, 4000);
