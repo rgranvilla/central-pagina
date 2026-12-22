@@ -137,3 +137,21 @@ header>#projs{grid-column:2;grid-row:1;justify-self:end;max-width:460px;min-widt
 .cartao .pos{font:600 12px var(--body);color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px;white-space:nowrap}
 .cartao .fp{margin:-6px 0 4px 16px;min-height:32px;font-size:13px}
 }
+
+/* Mesa, M3: conversa flutuante de 360 px com a faixa da fila de falas */
+.cv-bars{display:inline-flex;gap:2px;align-items:flex-end;height:14px}.cv-bars i{width:3px;border-radius:2px;background:var(--c,var(--accent))}.cv-bars i:nth-child(1){height:8px}.cv-bars i:nth-child(2){height:14px}.cv-bars i:nth-child(3){height:10px}
+@media(prefers-reduced-motion:no-preference){.cv-bars:not(.par) i{animation:cvbar .9s ease-in-out infinite alternate}.cv-bars i:nth-child(2){animation-delay:.2s}.cv-bars i:nth-child(3){animation-delay:.4s}@keyframes cvbar{to{transform:scaleY(.45)}}}
+.cv-fala{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 16px;border-top:1px solid var(--line);background:var(--sunk);font-size:13px}.cv-ft{flex:1;min-width:0}.cv-ft b{color:var(--c)}.cv-fala .voz-prog{flex:1 1 100%;max-width:none;margin:0}
+.cv-fb{border:1px solid var(--line);background:none;border-radius:8px;padding:0 10px;min-height:32px;font-size:12px;color:inherit}.cv-fb:hover{border-color:var(--accent)}
+.cv-quem{font-size:12px;font-weight:600;white-space:nowrap}
+@media(min-width:1280px){
+.conversa{right:20px;bottom:20px;width:min(360px,calc(100vw - 40px));border-radius:16px;box-shadow:0 18px 48px #0007}.conversa.aberta{height:min(640px,calc(100vh - 40px))}.conversa:not(.aberta){width:auto;min-width:200px}
+.cv-cab{display:block}
+}
+@media(min-width:1500px){body.cv-aberta main{padding-right:404px}}
+@media(min-width:1500px) and (max-width:1799px){
+body.cv-aberta header{grid-template-columns:minmax(0,1fr) 200px}
+body.cv-aberta .brand canvas{grid-column:2;grid-row:1/span 4;width:200px;height:140px}
+body.cv-aberta header>#projs{grid-column:1;grid-row:2;justify-self:start}
+body.cv-aberta #ask{grid-column:1;grid-row:3}body.cv-aberta .equipe{grid-column:1;grid-row:4}
+}

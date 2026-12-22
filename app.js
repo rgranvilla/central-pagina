@@ -412,12 +412,40 @@ function falas(j) {
     ...Dados.saida().filter(i => i.projeto === j && i.evento.tipo === 'conversa' && !chegou.has(i.id)).map(i => ({ id: i.id, ...i.evento, de: 'ricardo', ord: Dados.ordem(i.id, i.evento), pend: !i.foi, falhou: !i.foi && i.falhou, recusado: !!i.recusado, motivo: i.motivo, tecnico: i.tecnico }))]
     .filter(m => depoisDe(m, ate)).sort((a, b) => a.ord < b.ord ? -1 : 1);
 }
+/* faixa da fila de falas: no alto da conversa aberta; recolhida, o botão do canto diz quem está falando. O download das vozes vem para cá. */
+function salvarVozProg() { const z = $('voz-prog'), c = $('conversa'); if (z && c.contains(z)) ($('voz-bloco') || $('estado').parentNode).append(z); }
+function pintarFala() {
+  salvarVozProg(); const c = $('conversa'), s = Voz.fala(), ativo = s.on && (s.tocando || s.esperando || s.baixando !== null || s.preparando);
+  c.querySelector('.cv-fala')?.remove(); c.querySelector('.cv-quem')?.remove();
+  const cor = s.quem ? `var(--f${SESSOES.indexOf(s.quem) % 5 + 1 || 3})` : 'var(--accent)';
+  if (cvAberta && painelOn) {
+    const cab = c.querySelector('.cv-cab');
+    if (cab && ativo) {
+      const f = el('div', 'cv-fala'), t = el('span', 'cv-ft'), n = s.esperando;
+      f.setAttribute('role', 'status'); f.style.setProperty('--c', cor);
+      if (s.tocando) {
+        const b = el('span', 'cv-bars'); b.setAttribute('aria-hidden', 'true'); b.append(el('i'), el('i'), el('i')); if (s.pausada) b.classList.add('par');
+        t.append(el('b', '', s.quem ? quem(s.quem) : 'Fala'), ` ${s.pausada ? 'em pausa' : 'falando'}`, el('span', 'muted', n ? ` · ${n} ${n > 1 ? 'falas esperam' : 'fala espera'}` : ' · última da fila'));
+        f.append(b, t, btn('cv-fb', s.pausada ? 'Continuar' : 'Pausar', () => Voz.pausar()), btn('cv-fb', 'Pular', () => Voz.pular()));
+      } else if (s.baixando !== null || s.preparando) t.append(el('b', '', 'Voz'), ' chegando', n ? el('span', 'muted', ` · ${n} ${n > 1 ? 'falas esperam' : 'fala espera'}`) : ''), f.append(t);
+      else t.append(el('b', '', 'Fila de falas'), el('span', 'muted', ` · ${n} ${n > 1 ? 'esperam' : 'espera'}`)), f.append(t);
+      cab.append(f);
+    }
+  } else if (!cvAberta && ativo && s.tocando) {
+    const t = c.querySelector('.cv-tit'); if (t) { const q = el('span', 'cv-quem', (s.quem ? quem(s.quem) : 'Fala') + (s.pausada ? ' em pausa' : ' falando')); q.style.color = cor; t.insertBefore(q, t.querySelector('.cv-seta')); }
+  }
+  lugarVozProg();
+}
+function lugarVozProg() {
+  const z = $('voz-prog'), f = $('conversa').querySelector('.cv-fala'), alvo = !painelOn ? $('estado').parentNode : f || $('voz-bloco');
+  if (alvo && z.parentNode !== alvo) alvo.append(z);
+}
 function conversa() {
-  const c = $('conversa'), j = projDaConversa(); c.hidden = !j; if (!j) return;
+  salvarVozProg(); const c = $('conversa'), j = projDaConversa(); c.hidden = !j; if (!j) return;
   const v = falas(j).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
   if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).ord);
   const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && depoisDe(m, vista)).length;
-  c.classList.toggle('aberta', cvAberta);
+  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta);
   const topo = el('div', 'cv-topo'), t = btn('cv-tit', '', () => { cvAberta = !cvAberta; localStorage.setItem(CV_ABERTA, cvAberta ? '1' : '0'); rolar = true; conversa(); $('cv-tit').focus(); });
   t.id = 'cv-tit'; t.setAttribute('aria-expanded', cvAberta); t.append(el('b', '', 'Conversa'));
   if (naoLidas) { const e = el('em', '', naoLidas); e.setAttribute('aria-label', `${naoLidas} nova${naoLidas > 1 ? 's' : ''}`); t.append(e); }
@@ -430,7 +458,7 @@ function conversa() {
     });
     l.id = 'cv-limpar'; l.title = 'Some da tela em todos os aparelhos. Nada é apagado do histórico.'; topo.append(l);
   }
-  if (!cvAberta) { c.replaceChildren(topo); return; }
+  if (!cvAberta) { c.replaceChildren(topo); pintarFala(); return; }
   /* nada mudou para quem olha (mesmas mensagens e situações, mesmo minuto): não reconstrói, e a rolagem de quem lê as antigas nem é tocada */
   const S0 = Dados.servidor, assinatura = JSON.stringify([j, naoLidas, Math.floor(Date.now() / 60000), S0.ativo(), S0.pausado?.(), anexosPend.length, subindo, limparEm > 0, (c._novas || []).length, v.map(m => [m.id, m.pend, m.falhou, m.recusado, m.copiado, !!m.conflito])]);
   const velha = c.querySelector('.cv-lista');
@@ -502,12 +530,12 @@ function conversa() {
   anexar.title = 'Arquivo ou imagem, até 10 MB. Nada sob sigilo.'; dica.append(anexar, el('span', 'muted', 'ou cole e arraste aqui · até 10 MB'));
   bs.append(...[['todos', 'Enviar'], ...SESSOES.map(n => [n, 'Enviar ao ' + quem(n)])].map(([k, r]) => { const b = btn('btn' + (k === 'todos' ? ' go' : ''), subindo ? 'Enviando…' : r, () => enviar(k)); b.disabled = subindo; if (k === 'todos') b.title = 'Envia ao Ravel e à Satie (Enter)'; return b; }));
   g.onsubmit = e => { e.preventDefault(); enviar('todos'); }; g.append(...(anexosPend.length ? [pend] : []), tx, dica, bs, arq);
-  const nos = [topo, lista];
+  const cab = el('div', 'cv-cab'); cab.append(topo); const nos = [cab, lista];
   if (c._novas.length) {
     const quem1 = new Set(c._novas.map(m => m.de)), n = c._novas.length;
     nos.push(btn('cv-nova', `${n} ${n > 1 ? 'mensagens novas' : 'mensagem nova'}${quem1.size === 1 ? ' do ' + quem([...quem1][0]) : ''} ↓`, () => { c._novas = []; c.querySelector('.cv-nova')?.remove(); lista.scrollTop = lista.scrollHeight; $('cv-texto')?.focus({ preventScroll: true }); }));
   }
-  c.replaceChildren(...nos, g);
+  c.replaceChildren(...nos, g); pintarFala();
   const fim = lista.scrollHeight - lista.clientHeight;
   /* no fim (ou ao enviar/abrir): fica no fim; rolado para cima: a posição de antes, mesmo com o DOM novo */
   if (rolar || seguir || noFim) { lista.scrollTop = fim; rolar = false; c._grudado = true; } else { lista.scrollTop = Math.min(topoVivo, fim); c._grudado = distFim(lista) <= 24; }
@@ -527,7 +555,7 @@ const Voz = (() => {
      (voz.py) e fica em audio/PROJETO/; a página toca o arquivo, e o que ainda não tem áudio espera até 3 minutos.
      Se a geração não está pronta, não existe neste aparelho ou falha, a página volta sozinha ao arquivo. */
   const OUVIDOS = 'central.ouvidos', ESPERA = 180000, HORA = 3600000, som = new Audio();
-  let on = false, tocando = false, geracao = 0, motor = null, baixando = null, preparando = false;   // baixando: 0 a 1 enquanto os modelos descem; preparando: já baixou, falta a primeira frase
+  let on = false, tocando = false, geracao = 0, motor = null, baixando = null, preparando = false, atual = null, pausada = false, pulo = null, mudou = () => {};   // baixando: 0 a 1 enquanto os modelos descem; preparando: já baixou, falta a primeira frase
   const fila = [], pendentes = new Map(), emFila = new Set(), tentadas = new Set(), ruins = new Set();
   const ouvidos = () => { try { return new Set(JSON.parse(localStorage.getItem(OUVIDOS)) || []); } catch { return new Set(); } };
   const ouvir = nomes => { const o = [...ouvidos(), ...nomes]; localStorage.setItem(OUVIDOS, JSON.stringify([...new Set(o)].slice(-300))); };
@@ -549,7 +577,7 @@ const Voz = (() => {
   const ateOFim = () => new Promise(r => { soltar = r; som.onended = som.onerror = r; });
   const tocarBlob = async b => {
     som.src = URL.createObjectURL(b);
-    try { await som.play(); await ateOFim(); } finally { URL.revokeObjectURL(som.src); }
+    try { const fim = ateOFim(); if (!pausada) await som.play().catch(e => { if (!(e.name === 'AbortError' && pausada)) throw e; }); await fim; } finally { URL.revokeObjectURL(som.src); }   // Pausar antes ou logo ao começar não é falha: espera o Continuar
   };
   async function falarGerado(x, g) {
     let tocou = false;
@@ -562,6 +590,7 @@ const Voz = (() => {
         if (g !== geracao) return;
         p = it.next(); p.catch(() => {});   // gera a próxima frase enquanto esta toca
         await tocarBlob(r.value);
+        if (pulo === x) { ouvir([x.n]); return; }   // Pular: a fala inteira, não só a frase
         if (!tocou) { tocou = true; ouvir([x.n]); if (preparando) { preparando = false; blocoVoz(); } }   // só vale como ouvido depois que tocou
       }
       if (!tocou && g === geracao) ouvir([x.n]);   // nada a falar
@@ -580,14 +609,14 @@ const Voz = (() => {
      o que outra aba já falou não se repete. Sem Web Locks, segue sem o bloqueio entre abas. */
   async function tocar() {
     if (tocando || !on || !fila.length) return; tocando = true;
-    const x = fila.shift(), g = geracao;
+    const x = fila.shift(), g = geracao; atual = x; pausada = false; pulo = null; mudou();
     const fala = async () => {
       if (g !== geracao || ouvidos().has(x.n)) return;
       if (x.voz) await falarGerado(x, g); else await falarArquivo(x);
     };
     try { await (navigator.locks ? navigator.locks.request('central-voz', fala) : fala()); }
     catch (e) { console.warn('fala não tocou:', e); }
-    finally { emFila.delete(x.n); tocando = false; if (!fila.length && preparando) { preparando = false; blocoVoz(); } tocar(); }
+    finally { emFila.delete(x.n); tocando = false; atual = null; pausada = false; mudou(); if (!fila.length && preparando) { preparando = false; blocoVoz(); } tocar(); }
   }
   /* o que deveria ter áudio agora: falas das sessões e perguntas que esperam você.
      pode = a voz gerada aqui também fala (as mesmas regras do voz.py: fala de sessão com texto e de até 1 hora; pergunta só do Ravel e da Satie) */
@@ -625,7 +654,7 @@ const Voz = (() => {
   /* progresso do download dos modelos: só aparece enquanto baixa (primeira vez neste aparelho) ou prepara a primeira frase */
   function blocoVoz() {
     const z = $('voz-prog'), cheio = on && (baixando !== null || preparando);
-    z.hidden = !cheio; if (!cheio) { z.replaceChildren(); return; }
+    z.hidden = !cheio; if (!cheio) { z.replaceChildren(); mudou(); return; }
     const esp = fila.length + pendentes.size, pct = Math.round((baixando ?? 1) * 100);
     const t = el('p', '', baixando !== null ? `Baixando as vozes. ${pct}%` : 'Preparando a voz…');
     z.title = 'Os modelos de voz são baixados uma vez e ficam guardados neste aparelho.';
@@ -635,7 +664,7 @@ const Voz = (() => {
       nodes.push(b, btn('lk', 'Cancelar', () => $('voz').click()));
     }
     if (esp) nodes.push(el('p', 'muted', `${esp} ${esp > 1 ? 'falas esperam' : 'fala espera'}. ${esp > 1 ? 'Começam' : 'Começa'} a tocar quando a voz chegar. Só acontece uma vez neste aparelho.`));
-    z.replaceChildren(...nodes);
+    z.replaceChildren(...nodes); mudou();
   }
   /* depois de ligar: carrega o motor e as vozes, uma de cada vez; a Satie só se o aparelho tem WebGPU */
   async function prepararGeracao(g) {
@@ -654,13 +683,17 @@ const Voz = (() => {
     if (!fila.length && !tocando) preparando = false; botao();
   }
   $('voz').onclick = async () => {
-    if (on) { on = false; geracao++; fila.length = 0; emFila.clear(); som.pause(); soltar?.(); baixando = null; preparando = false; botao(); return; }
+    if (on) { on = false; geracao++; fila.length = 0; emFila.clear(); atual = null; pausada = false; som.pause(); soltar?.(); baixando = null; preparando = false; botao(); return; }
     await novas(); pendentes.clear(); on = true;   // o que já existia conta como ouvido
     { try { som.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; await som.play(); } catch { /* destrava o som neste aparelho */ } }
     botao(); prepararGeracao(++geracao);
   };
   botao();
-  return { novas, ligada: () => on };
+  /* a fila de falas, para a faixa da conversa: quem fala, quantas esperam, e o download das vozes */
+  const fala = () => ({ on, quem: atual?.de || (atual ? '' : null), tocando: !!atual, pausada, esperando: fila.length + pendentes.size, baixando, preparando });
+  const pausar = () => { if (!atual) return; pausada = !pausada; if (pausada) som.pause(); else som.play().catch(() => {}); mudou(); };
+  const pular = () => { if (!atual) return; pulo = atual; pausada = false; som.pause(); soltar?.(); };
+  return { novas, ligada: () => on, fala, pausar, pular, aoMudar: f => { mudou = f; } };
 })();
 
 /* ---------- entrar e manter em dia ---------- */
@@ -789,7 +822,8 @@ function painelNav() {
   const m = btn('', 'Mesa', () => { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); }), q = btn('', 'Pesquisas', () => { const e = $('s-pesq'); if (e && !e.hidden) ir(e); });
   m.setAttribute('aria-pressed', true); q.setAttribute('aria-pressed', false); n.append(m, q); return n;
 }
-addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && painelOn) { e.preventDefault(); $('novo').focus(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && cvAberta && painelOn && !matchMedia('(min-width:1500px)').matches && $('conversa').contains(document.activeElement)) { $('cv-tit').click(); return; } if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && painelOn) { e.preventDefault(); $('novo').focus(); } });
+Voz.aoMudar(() => { if (D) pintarFala(); });
 larga.addEventListener('change', () => { acomodar(); if (D && dentroAgora) draw(); });
 let lendo = false;
 const esperaDepoisDeFalha = n => n <= ESPERAS.length ? ESPERAS[n - 1] : ESPERA_FIM;   // 5 s, 20 s, 1 min, depois a cada 2 min
