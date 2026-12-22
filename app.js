@@ -600,7 +600,7 @@ function faixaServidor() {
 }
 function pintarEstado() {
   const c = Dados.servidor.ativo() ? Dados.servidor.conexao() : null;
-  $('estado').textContent = c === 'caiu' && okAte && /^Em dia às /.test(estadoTexto) ? 'Mostrando o que foi lido às ' + new Date(okAte).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : estadoTexto;
+  $('estado').textContent = c === 'chave' && /^Em dia às /.test(estadoTexto) ? estadoTexto.replace(/^Em dia/, 'Parado') : c === 'caiu' && okAte && /^Em dia às /.test(estadoTexto) ? 'Mostrando o que foi lido às ' + new Date(okAte).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : estadoTexto;
   $('estado').classList.toggle('falha', estadoFalha);
   const f = faixaServidor(), z = $('faixa');
   z.hidden = !f; if (!f) { z.textContent = ''; z.title = ''; } else { z.className = 'faixa' + (f.cor === 'bad' ? ' bad' : ''); z.textContent = f.t; z.title = f.dica || ''; }
