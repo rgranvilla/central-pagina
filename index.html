@@ -8,7 +8,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com https://central.devtrails.com.br; media-src blob: data:; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <title>Central</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&family=JetBrains+Mono:wght@400&display=swap">
-<link rel="stylesheet" href="estilo.css?v=ad347c4884">
+<link rel="stylesheet" href="estilo.css?v=efb1515405">
 </head>
 <body>
 <div id="faixa" class="faixa" role="status" hidden></div>
@@ -19,12 +19,13 @@
     <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p><button type="button" class="lk small" id="voz" aria-pressed="false" hidden>Ligar a voz</button><div id="voz-prog" class="voz-prog" hidden></div></div></div>
     <form id="ask" hidden>
       <label for="novo">O que você precisa?</label>
-      <input id="novo" maxlength="500" autocomplete="off">
+      <div class="ask-c"><input id="novo" maxlength="500" autocomplete="off"><kbd class="kbd" aria-hidden="true">⌘K</kbd></div>
       <select id="proj" aria-label="Projeto do pedido"></select>
       <input id="npn" maxlength="30" autocomplete="off" placeholder="Nome do novo projeto" aria-label="Nome do novo projeto" hidden>
       <button type="button" class="btn" id="close">Cancelar</button>
       <button class="btn go">Pedir</button>
     </form>
+  <div id="equipe" class="equipe" role="group" aria-label="Equipe agora" hidden></div>
   </header>
   <form id="entrar" class="panel" hidden>
     <label for="chave">Chave de acesso do GitHub</label>
@@ -61,8 +62,8 @@
 <section id="conversa" class="conversa" aria-label="Conversa" hidden></section>
 <button class="btn go fab" id="fab" hidden>Pedir</button>
 <div class="toast" id="toast" hidden><span id="msg" role="status"></span><button id="undo">Desfazer</button></div>
-<script src="dados.js?v=ad347c4884"></script>
-<script src="app.js?v=ad347c4884"></script>
-<script src="cerebro.js?v=ad347c4884"></script>
+<script src="dados.js?v=efb1515405"></script>
+<script src="app.js?v=efb1515405"></script>
+<script src="cerebro.js?v=efb1515405"></script>
 </body>
 </html>
