@@ -172,10 +172,10 @@ function frentes() {
   if (painelOn && !verF && on.length) { const l = el('div', 'p-fl'); on.forEach(f => l.append(linhaFrente(f))); p.append(l); }
   if (verF) {
     /* abas: Em desenvolvimento (habilitadas e desabilitadas) e Concluídas */
-    const abas = [['dev', `Em desenvolvimento (${on.length + off.length})`], ['fim', `Concluídas (${feitas.length})`]], tl = el('div', 'abas'), pn = el('div', 'aba');
+    const abas = [['dev', 'Ativas', on.length + off.length], ['fim', 'Concluídas', feitas.length]], tl = el('div', 'abas'), pn = el('div', 'aba');
     tl.setAttribute('role', 'tablist'); tl.setAttribute('aria-label', 'Frentes'); pn.id = 'aba-painel'; pn.setAttribute('role', 'tabpanel'); pn.tabIndex = 0;
-    abas.forEach(([k, t], i) => {
-      const b = btn('ab', t, () => { abaF = k; frentes(); $('aba-' + k).focus(); }); b.id = 'aba-' + k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', abaF === k); b.setAttribute('aria-controls', 'aba-painel'); b.tabIndex = abaF === k ? 0 : -1;
+    abas.forEach(([k, t, num], i) => {
+      const b = btn('ab', '', () => { abaF = k; frentes(); $('aba-' + k).focus(); }); b.append(el('span', '', t), el('span', 'etq', String(num))); b.setAttribute('aria-label', `${t}, ${num}`); b.id = 'aba-' + k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', abaF === k); b.setAttribute('aria-controls', 'aba-painel'); b.tabIndex = abaF === k ? 0 : -1;
       b.onkeydown = e => { const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (n) { e.preventDefault(); abaF = abas[(i + n + abas.length) % abas.length][0]; frentes(); $('aba-' + abaF).focus(); } };
       tl.append(b);
     });
@@ -203,10 +203,10 @@ function linhaFrente(f) {
 function cartao(f) {
   const s = situacao(f), d = el('div', 'fc' + (f.off ? ' off' : '') + (f.estrela ? ' pri' : '')), x = btn('fr', '', () => setF(fr === f.k ? null : f.k)), t = el('b'), i = el('i', 'fd');
   x.id = 'f-' + f.k; d.style.setProperty('--fc', f.cor); i.style.setProperty('--c', f.cor); x.setAttribute('aria-pressed', fr === f.k); t.append(i, f.nome); if (cur === 'all' && J.length > 1) t.append(el('span', 'pj', nome(f.j)));
-  x.append(t, el('small', '', s.texto));
+  const l1 = el('span', 'fr-l'); l1.append(t, el('span', 'vez ' + (f.off ? '' : s.vez[0]), f.off ? 'desabilitada' : s.vez[1])); x.append(l1, el('small', '', s.texto));
   const e = btn('est', f.estrela ? '★' : '☆', () => marcar(f, 'prioridade', !f.estrela, f.estrela ? `${f.nome}: sem prioridade.` : `${f.nome}: prioridade.`)); e.id = 'prioridade-' + f.k; e.setAttribute('aria-pressed', !!f.estrela); e.setAttribute('aria-label', 'Prioridade: ' + f.nome);
   const w = btn('sw', '', () => marcar(f, 'fora', !f.off, f.off ? `${f.nome}: habilitada.` : `${f.nome}: desabilitada. Os pedidos dela saíram da tela.`)); w.id = 'fora-' + f.k; w.setAttribute('role', 'switch'); w.setAttribute('aria-checked', !f.off); w.setAttribute('aria-label', 'Mostrar a frente ' + f.nome); w.append(el('i'));
-  d.append(x, el('span', 'vez ' + (f.off ? '' : s.vez[0]), f.off ? 'desabilitada' : s.vez[1]), e, w);
+  d.append(x, e, w);
   if (s.et && !f.off) {
     const m = (Date.now() - Date.parse(s.et.inicio)) / 60000, z = el('div', 'et'), l = el('span'); l.append(el('span', '', s.et.nome), el('span', 'n', dur(m) + (s.et.previsto ? ` de ${dur(s.et.previsto)}` : ''))); z.append(l);
     if (s.et.previsto) { const g = el('i', 'pg'), y = el('i'); y.style.width = Math.min(97, m / s.et.previsto * 100) + '%'; g.append(y); z.append(g); } d.append(z);
@@ -339,7 +339,7 @@ function draw() {
   const A = el('div'), B = el('div');[[A, 0], [B, 1], [B, 2], [B, 3]].forEach(([c, i]) => { const s = sec(G[i]); if (s) c.append(s); });
   const L = $('lists');
   if (painelOn) { const C = B, D3 = el('div'); [...B.children].forEach(s => { if (s.id === 's-queue' || s.id === 's-done') D3.append(s); }); const vaz = !V().some(p => p.s === 'wait'); L.className = vaz ? 'tres dois' : 'tres'; L.replaceChildren(...(vaz ? [el('p', 'nada-espera', 'Nada espera você agora')] : [A]), ...[C, D3].filter(c => c.children.length)); }
-  else if (cel.matches) { const at = [...B.children].find(s => s.id === 's-' + aba); L.className = 'cel'; const so = fr ? el('p', 'so', `Mostrando só: ${F.find(f => f.k === fr)?.nome || ''}`) : null; if (so) so.append(btn('lk', 'Mostrar todas', () => setF(null))); L.replaceChildren(...(so ? [so] : []), A, abas(), at || el('p', 'muted vazio', 'Nada aqui agora.')); }
+  else if (cel.matches) { const at = [...B.children].find(s => s.id === 's-' + aba); L.className = 'cel'; const so = fr ? el('p', 'so', `Mostrando só: ${F.find(f => f.k === fr)?.nome || ''}`) : null; if (so) so.append(btn('lk', 'Mostrar todas', () => setF(null))); L.replaceChildren(...(so ? [so] : []), V().some(p => p.s === 'wait') ? A : el('p', 'nada-espera', 'Nada espera você agora'), abas(), at || el('p', 'muted vazio', 'Nada aqui agora.')); }
   else { L.className = B.children.length ? '' : 'one'; L.replaceChildren(A, ...(B.children.length ? [B] : [])); }
   equipe(); abaPainel(); barra();
   mudados.clear();
@@ -837,9 +837,9 @@ function abaPainel() {
 }
 /* celular (até 560 px): uma coluna, abas com número, barra de baixo Mesa / Pesquisas / Painel */
 function abas() {
-  const n = k => V().filter(p => p.s === k).length, d = el('div', 'abas'); d.setAttribute('role', 'tablist'); d.setAttribute('aria-label', 'Pedidos');
+  const n = k => V().filter(p => p.s === k).length, d = el('div', 'mabas'); d.setAttribute('role', 'tablist'); d.setAttribute('aria-label', 'Pedidos');
   [['run', 'Em andamento'], ['queue', 'Na fila'], ['done', 'Concluídos']].forEach(([k, t]) => {
-    const b = btn('aba', '', () => { aba = k; draw(); $('ab-' + k)?.focus({ preventScroll: true }); }), q = n(k), par = k === 'run' ? V().filter(p => p.s === 'run' && p.m >= DIA).length : 0;
+    const b = btn('mab', '', () => { aba = k; draw(); $('ab-' + k)?.focus({ preventScroll: true }); }), q = n(k), par = k === 'run' ? V().filter(p => p.s === 'run' && p.m >= DIA).length : 0;
     b.id = 'ab-' + k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', aba === k); b.append(el('span', '', t), el('b', '', String(q))); if (par) { b.append(el('i', 'par', par + ' parado' + (par > 1 ? 's' : ''))); } d.append(b);
   }); return d;
 }
