@@ -36,6 +36,16 @@ const Dados = (() => {
 
   /* A conversa vem em duas etapas: os nomes de todas as mensagens e, só das últimas, o texto que ainda não foi lido
      (guardado pelo oid, que não muda). Ler o texto de todas numa consulta só passou a estourar o tempo do GitHub (504). */
+  /* o que a pessoa lê quando o servidor recusa uma mensagem (o texto técnico vai à parte, para o tooltip) */
+  function motivoRecusa(e) {
+    const tecnico = e.detalhe || `erro ${e.status}`;
+    if (e.status === 507) return { motivo: 'O servidor está sem espaço. Esta mensagem não foi enviada.', tecnico };
+    if (e.status === 403) {
+      const quem = /gravado por ([\w-]+)/.exec(e.detalhe || '')?.[1];
+      return { motivo: quem ? `O servidor recusou esta mensagem: ela pertence ao ${quem[0].toUpperCase() + quem.slice(1)}.` : 'O servidor recusou esta mensagem.', tecnico };
+    }
+    return { motivo: 'O servidor recusou o texto desta mensagem.', tecnico };
+  }
   /* ordem da conversa: pela hora do servidor quando a fala veio dele (a sessão escolhe o id, não a hora do servidor) */
   const ordem = (id, m) => `${m.srvEm || m.em || ''} ${id}`;
   const FALAS = 150, POR_PEDIDO = 50, lidos = new Map();
@@ -100,11 +110,11 @@ const Dados = (() => {
      Ligado só quando há endereço e chave do servidor neste aparelho; sem eles, nada daqui roda e a página fala só com o
      GitHub. Carga inicial por GET /v1/docs?prefixo=, depois o fluxo GET /v1/eventos lido com fetch (a chave vai no
      cabeçalho, nunca na URL; por isso não é EventSource). O evento só traz o caminho: o documento é buscado em seguida. */
-  const SRV_END = 'central.servidor.endereco', SRV_CHAVE = 'central.servidor.chave';
+  const SRV_END = 'central.servidor.endereco', SRV_CHAVE = 'central.servidor.chave', SRV_DESDE = 'central.servidor.desde';
   const Srv = (() => {
     const PASTAS = ['conversa', 'respostas', 'lidas'], VIDA = 60000;   // sem sinal por ~60 s: reconecta (o servidor manda um a cada 25 s)
     const vazio = () => ({ conversa: {}, respostas: {}, lidas: {} });
-    let pausaAte = 0, docs = vazio(), seq = null, carregando = null, primeira = Promise.resolve(), lider = false, esperaLock = null, aviso = '', ciclo = 0, ctl = null, falhas = 0, conexao = 'desligado', aoEvento = () => {}, aoConexao = () => {};
+    let pausaAte = 0, pausaMostra = 0, docs = vazio(), seq = null, carregando = null, primeira = Promise.resolve(), lider = false, esperaLock = null, aviso = '', ciclo = 0, ctl = null, falhas = 0, conexao = 'desligado', aoEvento = () => {}, aoConexao = () => {};
     const endereco = () => localStorage.getItem(SRV_END), chave = () => localStorage.getItem(SRV_CHAVE);
     const ativo = () => !!(endereco() && chave());
     const normalizar = t => { try { const u = new URL(t.trim()); return /^https?:$/.test(u.protocol) ? u.origin : null; } catch { return null; } };
@@ -258,23 +268,30 @@ const Dados = (() => {
     async function gravar(caminho, conteudo, idem, keepalive) {
       try {
         const r = await pedir(`/v1/docs/${caminho}`, { method: 'PUT', corpo: { conteudo, versao_esperada: null }, cabecalhos: { 'Idempotency-Key': idem }, ...(keepalive ? { keepalive: true } : {}) });
-        if (aviso) { aviso = ''; aoConexao(conexao); }
+        if (pausaAte) { pausaAte = 0; aoConexao(conexao); }
         return r;
       } catch (e) {
         if (e.status === 409) return null;   // já chegou numa tentativa anterior
         if (e.status === 410) return { podado: true };   // `podado`: já foi entregue e depois podada; sai da fila
         if (e.status === 429 && e.erro === 'limite_diario') {
-          const d = new Date(); pausaAte = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 1);   // até a meia-noite UTC, sem laço
-          aviso = 'limite diário de gravações atingido: o que falta enviar espera na fila até a meia-noite (UTC)'; aoConexao(conexao); throw Object.assign(e, { pausa: true });
+          const d = new Date(); pausaMostra = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 0); pausaAte = pausaMostra + 60000;   // zera à meia-noite UTC; a página mostra a hora local
+          aoConexao(conexao); throw Object.assign(e, { pausa: true });
         }
-        const motivo = e.status === 507 ? 'o servidor está sem espaço; a mensagem não foi enviada' : e.status === 403 ? `o servidor recusou: ${e.detalhe || 'sem permissão'}` : e.status === 422 ? `o servidor recusou o texto${e.detalhe ? ': ' + e.detalhe : ''}` : '';
-        if (motivo) { aviso = motivo; aoConexao(conexao); }
         throw e;
       }
     }
-    const configurar = (end, ch) => { const e = normalizar(end || ''); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); ligar(); return true; };
-    const esquecer = () => { localStorage.removeItem(SRV_END); localStorage.removeItem(SRV_CHAVE); parar(); };
-    return { ativo, endereco, garantir, sobre, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, pausaAte: () => pausaAte, aviso: () => ativo() ? aviso : '',
+    /* testa endereço e chave antes de guardar: devolve null se está tudo certo, ou a frase para a pessoa */
+    async function testar(end, ch) {
+      const e = normalizar(end || ''); if (!e) return 'Confira o endereço (começa com https://).'; if (!(ch || '').trim()) return 'Falta a chave.';
+      try {
+        const r = await fetch(e + '/v1/docs/vista', { cache: 'no-store', signal: AbortSignal.timeout(10000), headers: { Authorization: `Bearer ${ch.trim()}` } });
+        if (r.ok || r.status === 404) return null;
+        return r.status === 401 ? 'A chave não vale.' : r.status === 403 ? 'Essa chave não tem permissão.' : r.status === 429 ? 'Muitas tentativas. Tente de novo em instantes.' : 'O servidor não aceitou. Tente de novo.';
+      } catch { return 'Não consegui falar com o servidor.'; }
+    }
+    const configurar = (end, ch) => { const e = normalizar(end || ''); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); localStorage.setItem(SRV_DESDE, new Date().toISOString()); ligar(); return true; };
+    const esquecer = () => { localStorage.removeItem(SRV_END); localStorage.removeItem(SRV_CHAVE); localStorage.removeItem(SRV_DESDE); parar(); };
+    return { ativo, endereco, garantir, sobre, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
       aoEvento: f => { aoEvento = f; }, aoConexao: f => { aoConexao = f; } };
   })();
 
@@ -312,7 +329,7 @@ const Dados = (() => {
             } else await gravar(`${pasta}/${i.projeto}/${i.id}.json`, pasta === 'conversa' ? fala : i.evento, `${pasta} ${i.projeto}/${i.id}`, { keepalive: jaja });
             break;
           } catch (e) {
-            if ([403, 422, 507].includes(e.status) && Srv.ativo()) { trocar(id, { indo: false, falhou: true, recusado: true }); break; }   // o servidor recusou o texto: não repete
+            if ([403, 422, 507].includes(e.status) && Srv.ativo()) { trocar(id, { indo: false, falhou: true, recusado: true, ...motivoRecusa(e) }); break; }   // o servidor recusou o texto: não repete
             if (e.status === 422) break;               // já tinha chegado
             if (e.status === 409 && t < 8) { await new Promise(r => setTimeout(r, 600 * (t + 1) + Math.random() * 400)); continue; }  // outra gravação ao mesmo tempo
             trocar(id, { indo: false, falhou: true }); throw e;
@@ -328,6 +345,7 @@ const Dados = (() => {
       setTimeout(() => enviar(), espera);   // não espera a próxima leitura: tenta de novo sozinha
     } finally { enviando = false; if (mudou) aoMudar(); }
   }
+  const descartar = id => { guardar(saida().filter(i => i.id !== id)); aoMudar(); };
   const limpar = d => guardar(saida().filter(i => ![...(d.respostas[i.projeto] || []), ...(d.conversa[i.projeto] || [])].some(([id]) => id === i.id)));
 
   /* Marcas das frentes ("fora:projeto/frente", "prioridade:projeto/frente"). Ficam no aparelho até o GitHub confirmar. */
@@ -368,5 +386,5 @@ const Dados = (() => {
     const atual = await tudo();
     await gravar('projetos.json', [...atual.projetos, { id, nome }], `projeto ${id}`, { sha: atual.projetosOid });
   }
-  return { CHAVE, servidor: Srv, ordem, versao, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, concluirFrente, novoProjeto, aoMudar: f => { aoMudar = f; } };
+  return { CHAVE, servidor: Srv, ordem, descartar, versao, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, concluirFrente, novoProjeto, aoMudar: f => { aoMudar = f; } };
 })();

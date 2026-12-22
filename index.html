@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="estilo.css?v=95699fc8d3">
 </head>
 <body>
+<div id="faixa" class="faixa" role="status" hidden></div>
 <main>
   <header>
     <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p><button type="button" class="lk small" id="voz" aria-pressed="false" hidden>Ligar a voz</button></div></div>
@@ -37,15 +38,16 @@
     <section id="s-use" class="use" hidden></section>
     <div id="lists"></div>
     <section id="s-pesq" class="pesq" hidden></section>
-    <div><button type="button" class="lk" id="sair">Esquecer a chave neste aparelho</button> <button type="button" class="lk" id="srv-abrir" aria-expanded="false">Servidor da Central</button></div>
+    <div id="rodape"><button type="button" class="lk" id="sair">Esquecer a chave neste aparelho</button><button type="button" class="lk" id="srv-abrir" aria-expanded="false">Servidor da Central</button></div>
     <form id="servidor" class="panel" hidden>
-      <label for="srv-end">Endereço do servidor</label>
+      <p id="srv-sit" class="muted" role="status"></p>
+      <label for="srv-end" title="Só a conversa e as respostas passam pelo servidor; o resto continua no GitHub.">Endereço do servidor</label>
       <input id="srv-end" type="url" autocomplete="off" spellcheck="false" placeholder="https://central.devtrails.com.br">
       <label for="srv-chave">Chave do servidor</label>
-      <input id="srv-chave" type="password" autocomplete="off" spellcheck="false">
-      <p class="muted small">Opcional. Fica guardada só neste aparelho. Com ela, só a conversa e as respostas passam pelo servidor; o resto continua no GitHub.</p>
+      <div class="srv-chave"><input id="srv-chave" type="password" autocomplete="off" spellcheck="false"><button type="button" class="lk" id="srv-ver" aria-pressed="false">Mostrar</button></div>
+      <p id="srv-msg" class="muted small" role="status"></p>
       <button class="btn go">Ligar</button>
-      <button type="button" class="btn" id="srv-desligar">Desligar</button>
+      <button type="button" class="lk" id="srv-desligar" hidden>Desligar</button>
     </form>
   </div>
 </main>

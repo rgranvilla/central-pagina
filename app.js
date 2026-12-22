@@ -373,7 +373,7 @@ const depoisDe = (m, marca) => antiga(marca) ? m.id > marca : m.ord > marca;
 function falas(j) {
   const chegou = new Set((D.conversa?.[j] || []).map(([id]) => id)), ate = limpaAte(j);
   return [...(D.conversa?.[j] || []).map(([id, m]) => ({ id, ...m, de: m.de || 'ricardo', ord: Dados.ordem(id, m) })),
-    ...Dados.saida().filter(i => i.projeto === j && i.evento.tipo === 'conversa' && !chegou.has(i.id)).map(i => ({ id: i.id, ...i.evento, de: 'ricardo', ord: Dados.ordem(i.id, i.evento), pend: !i.foi, falhou: !i.foi && i.falhou, recusado: !!i.recusado }))]
+    ...Dados.saida().filter(i => i.projeto === j && i.evento.tipo === 'conversa' && !chegou.has(i.id)).map(i => ({ id: i.id, ...i.evento, de: 'ricardo', ord: Dados.ordem(i.id, i.evento), pend: !i.foi, falhou: !i.foi && i.falhou, recusado: !!i.recusado, motivo: i.motivo, tecnico: i.tecnico }))]
     .filter(m => depoisDe(m, ate)).sort((a, b) => a.ord < b.ord ? -1 : 1);
 }
 function conversa() {
@@ -398,10 +398,23 @@ function conversa() {
   const lista = el('div', 'cv-lista'); lista.setAttribute('role', 'log'); lista.setAttribute('aria-label', 'Mensagens');
   if (!v.length) lista.append(el('p', 'empty', 'Nenhuma mensagem ainda.'));
   v.forEach(m => {
-    const eu = m.de === 'ricardo', x = el('div', 'cv-m' + (eu ? ' eu' : '') + (m.pend ? ' pend' : '')), h = el('div', 'cv-h');
+    /* com o servidor ligado, a mensagem recusada ou esperando na fila ganha borda e uma linha de situação (texto na cor normal) */
+    const rec = !!m.recusado, fila = !rec && m.pend && m.falhou && Dados.servidor.ativo(), S = Dados.servidor;
+    const eu = m.de === 'ricardo', x = el('div', 'cv-m' + (eu ? ' eu' : '') + (rec ? ' rec' : fila ? ' fila' : m.pend ? ' pend' : '')), h = el('div', 'cv-h');
     const alvo = m.para === 'todos' ? 'todos' : m.para === 'ricardo' ? 'você' : quem(m.para);
-    h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend ? (m.recusado ? 'o servidor recusou; não será reenviado' : m.falhou && Dados.servidor.pausado() ? 'na fila até o limite diário zerar (meia-noite UTC)' : m.falhou ? 'não foi, tentando de novo' : 'enviando') : ha(min(m.em))}`));
-    x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); x.append(h); if (m.texto) x.append(el('p', '', m.texto)); if (m.anexos?.length) x.append(anexosDe(m)); lista.append(x);
+    h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend && !fila ? (m.falhou ? 'não foi, tentando de novo' : 'enviando') : ha(min(m.em))}`));
+    x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); if (rec || fila) x.style.setProperty('--c', rec ? 'var(--bad)' : 'var(--warn)');
+    x.append(h); if (m.texto) x.append(el('p', '', m.texto)); if (m.anexos?.length) x.append(anexosDe(m));
+    if (rec || fila) {
+      const s = el('div', 'cv-sit', rec ? m.motivo || 'O servidor recusou esta mensagem.' : S.pausado() ? `Na fila: segue às ${hh(S.pausaHora())}.` : 'Na fila: segue quando o servidor voltar.');
+      if (rec && m.tecnico) s.title = m.tecnico; x.append(s);
+    }
+    if (rec) {
+      const ac = el('div', 'cv-ac');
+      ac.append(btn('lk', 'Copiar o texto', () => { navigator.clipboard?.writeText(m.texto || '').then(() => dizer('Texto copiado.'), () => dizer('Não deu para copiar.')); }), btn('lk', 'Apagar', () => Dados.descartar(m.id)));
+      x.append(ac);
+    }
+    lista.append(x);
   });
   const g = el('form', 'cv-f'), tx = el('textarea'), bs = el('div', 'cv-bs'), pend = el('div', 'cv-pend'), arq = el('input');
   arq.type = 'file'; arq.multiple = true; arq.hidden = true; arq.id = 'cv-arq'; arq.onchange = () => { juntarArquivos(arq.files); arq.value = ''; };
@@ -570,13 +583,27 @@ const Voz = (() => {
 })();
 
 /* ---------- entrar e manter em dia ---------- */
-/* a linha de estado ganha, quando o servidor está configurado, o que ele está fazendo; o resto da página não muda */
-let estadoTexto = '', estadoFalha = false;
-const SERVIDOR = { reconectando: ' · servidor: reconectando…', caiu: ' · sem conexão com o servidor', chave: ' · a chave do servidor não vale' };
+/* Com o servidor ligado, o que ele está fazendo aparece numa faixa no topo (âmbar: a página resolve sozinha; vermelho: só você resolve).
+   A linha de estado fica só com a hora. Sem servidor configurado, nada daqui aparece. */
+let estadoTexto = '', estadoFalha = false, okAte = 0, ligandoDesde = 0;
+const hh = ms => { const d = new Date(ms), m = d.getMinutes(); return d.getHours() + 'h' + (m ? String(m).padStart(2, '0') : ''); };   // hora local do navegador
+function faixaServidor() {
+  const S = Dados.servidor; if (!S.ativo()) return null;
+  const c = S.conexao(), rec = Dados.saida().find(i => i.recusado);
+  if (c === 'chave') return { cor: 'bad', t: 'A chave do servidor não vale', dica: S.aviso() || 'O servidor recusou a chave. Confira em "Servidor da Central".' };
+  if (rec) return { cor: 'bad', t: /sem espaço/.test(rec.motivo || '') ? 'O servidor está sem espaço' : 'O servidor recusou uma mensagem', dica: rec.tecnico };
+  if (c === 'caiu') return { cor: 'warn', t: 'Sem conexão com o servidor', dica: 'A página tenta de novo sozinha. O que você escrever fica na fila.' };
+  if (S.pausado()) return { cor: 'warn', t: `Limite diário de envios atingido. Segue às ${hh(S.pausaHora())}`, dica: 'O servidor aceita um número de envios por dia. O que falta espera na fila.' };
+  if (c === 'reconectando') return { cor: 'warn', t: 'Reconectando ao servidor…' };
+  if (c === 'ligando' && Date.now() - ligandoDesde > 1000) return { cor: 'warn', t: 'Conectando ao servidor…' };
+  return null;
+}
 function pintarEstado() {
-  const c = Dados.servidor.conexao();
-  const av = Dados.servidor.aviso();
-  $('estado').textContent = estadoTexto + (c === 'chave' && av ? ` · servidor: ${av}` : SERVIDOR[c] || '') + (av && c !== 'chave' ? ` · ${av}` : ''); $('estado').classList.toggle('falha', estadoFalha || c === 'caiu' || c === 'chave' || !!av);
+  const c = Dados.servidor.ativo() ? Dados.servidor.conexao() : null;
+  $('estado').textContent = c === 'caiu' && okAte && /^Em dia às /.test(estadoTexto) ? 'Mostrando o que foi lido às ' + new Date(okAte).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : estadoTexto;
+  $('estado').classList.toggle('falha', estadoFalha);
+  const f = faixaServidor(), z = $('faixa');
+  z.hidden = !f; if (!f) { z.textContent = ''; z.title = ''; } else { z.className = 'faixa' + (f.cor === 'bad' ? ' bad' : ''); z.textContent = f.t; z.title = f.dica || ''; }
 }
 const estado = (t, falha) => { estadoTexto = t; estadoFalha = !!falha; pintarEstado(); };
 function mostrar(dentro) { $('entrar').hidden = dentro; $('app').hidden = $('ask').hidden = $('fab').hidden = !dentro; }
@@ -610,19 +637,35 @@ Dados.servidor.aoEvento(() => {
   Dados.servidor.sobre(D); Dados.limpar(D);
   if (document.activeElement?.matches('input,textarea,select')) montar(); else redesenhar();   // montar() também avisa a voz
 });
-Dados.servidor.aoConexao(pintarEstado);
+let conexaoAntes = null;
+Dados.servidor.aoConexao(c => {
+  if (conexaoAntes === 'ok' && c !== 'ok') okAte = Date.now();
+  if (c === 'ligando') { ligandoDesde = Date.now(); setTimeout(pintarEstado, 1100); }
+  conexaoAntes = c; pintarEstado();
+});
+function situacaoServidor() {
+  const S = Dados.servidor, on = S.ativo();
+  $('srv-sit').textContent = on ? `Ligado a ${new URL(S.endereco()).host} desde ${hh(Date.parse(S.desde()) || Date.now())}` : 'Desligado: a página lê do GitHub';
+  $('srv-sit').title = on ? S.endereco() : '';
+  $('srv-desligar').hidden = !on; $('srv-chave').placeholder = on ? 'Guardada neste aparelho' : '';
+}
+const fecharServidor = () => { $('servidor').hidden = true; $('srv-abrir').setAttribute('aria-expanded', 'false'); };
 $('srv-abrir').onclick = () => {
   const f = $('servidor'); f.hidden = !f.hidden; $('srv-abrir').setAttribute('aria-expanded', !f.hidden);
-  if (!f.hidden) { $('srv-end').value = Dados.servidor.endereco() || ''; $('srv-chave').value = ''; $('srv-end').focus(); }
+  if (!f.hidden) { $('srv-end').value = Dados.servidor.endereco() || ''; $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor(); $('srv-end').focus(); }
 };
-$('servidor').onsubmit = e => {
+$('srv-ver').onclick = () => { const v = $('srv-chave').type === 'password'; $('srv-chave').type = v ? 'text' : 'password'; $('srv-ver').textContent = v ? 'Ocultar' : 'Mostrar'; $('srv-ver').setAttribute('aria-pressed', v); };
+$('servidor').onsubmit = async e => {
   e.preventDefault();
-  const chave = $('srv-chave').value.trim() || (Dados.servidor.ativo() ? localStorage.getItem('central.servidor.chave') : '');
-  if (!Dados.servidor.configurar($('srv-end').value, chave)) { dizer('Confira o endereço (https://…) e a chave do servidor.'); return; }
-  $('srv-chave').value = ''; $('servidor').hidden = true; $('srv-abrir').setAttribute('aria-expanded', 'false'); ler(true); dizer('Servidor ligado.');
+  const S = Dados.servidor, chave = $('srv-chave').value.trim() || (S.ativo() ? localStorage.getItem('central.servidor.chave') : ''), bt = $('servidor').querySelector('.go');
+  bt.disabled = true; $('srv-msg').textContent = 'Testando…';
+  const erro = await S.testar($('srv-end').value, chave);
+  bt.disabled = false;
+  if (erro) { $('srv-msg').textContent = erro; return; }
+  S.configurar($('srv-end').value, chave); $('srv-chave').value = ''; $('srv-msg').textContent = 'Ligado'; situacaoServidor(); ler(true);
 };
-$('srv-desligar').onclick = () => { Dados.servidor.esquecer(); $('srv-chave').value = ''; $('servidor').hidden = true; $('srv-abrir').setAttribute('aria-expanded', 'false'); ler(true); dizer('Servidor desligado. A página volta a usar só o GitHub.'); };
-Dados.aoMudar(() => { redesenhar(); ler(true); });
+$('srv-desligar').onclick = () => { Dados.servidor.esquecer(); $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor(); pintarEstado(); ler(true); dizer('Servidor desligado. A página volta a usar só o GitHub.'); };
+Dados.aoMudar(() => { redesenhar(); pintarEstado(); ler(true); });
 $('entrar').onsubmit = e => { e.preventDefault(); localStorage.setItem(Dados.CHAVE, $('chave').value.trim()); $('chave').value = ''; iniciar(); };
 $('sair').onclick = async () => {
   await Dados.enviar(true);
