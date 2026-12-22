@@ -429,7 +429,9 @@ function conversa() {
   if (velha && !rolar && c._assinatura === assinatura) return;
   c._assinatura = assinatura;
   /* a posição vem da própria lista, no instante de reconstruir (não de um valor guardado antes) */
-  const noFim = !velha || velha.scrollHeight - velha.clientHeight - velha.scrollTop <= 8, topoVivo = velha ? velha.scrollTop : 0;
+  /* "no fim" = ainda grudado no fim (e não subiu desde que grudou) ou a menos de 24 px dele. Crescer depois (imagem, fonte, teclado do celular) não solta. */
+  const distFim = l => l.scrollHeight - l.clientHeight - l.scrollTop;
+  const noFim = !velha || (c._grudado && velha.scrollTop >= (c._st ?? 0) - 2) || distFim(velha) <= 24, topoVivo = velha ? velha.scrollTop : 0;
   const lista = el('div', 'cv-lista'); lista.setAttribute('role', 'log'); lista.setAttribute('aria-label', 'Mensagens');
   /* mensagem nova: acende por 2 s; se a pessoa subiu a lista, a tela não rola e uma pílula avisa */
   const jaVistas = c._vistas, ult = v.at(-1), chegou = c._ultima ? v.filter(m => m.id > c._ultima && m.de !== 'ricardo') : [];
@@ -500,8 +502,12 @@ function conversa() {
   c.replaceChildren(...nos, g);
   const fim = lista.scrollHeight - lista.clientHeight;
   /* no fim (ou ao enviar/abrir): fica no fim; rolado para cima: a posição de antes, mesmo com o DOM novo */
-  if (rolar || seguir || noFim) { lista.scrollTop = fim; rolar = false; } else lista.scrollTop = Math.min(topoVivo, fim);
-  c._ultima = v.at(-1)?.id; lista.onscroll = () => { if (lista.scrollHeight - lista.clientHeight - lista.scrollTop <= 8 && c._novas.length) { c._novas = []; c.querySelector('.cv-nova')?.remove(); c._assinatura = null; } };
+  if (rolar || seguir || noFim) { lista.scrollTop = fim; rolar = false; c._grudado = true; } else { lista.scrollTop = Math.min(topoVivo, fim); c._grudado = distFim(lista) <= 24; }
+  c._st = lista.scrollTop;
+  /* se estava no fim e a lista cresce depois (imagem que carrega, fonte, áudio, teclado do celular), volta ao fim */
+  c._obs?.disconnect(); c._obs = new ResizeObserver(() => { if (c._grudado && lista.isConnected) { lista.scrollTop = lista.scrollHeight; c._st = lista.scrollTop; } });
+  c._obs.observe(lista); [...lista.children].forEach(x => c._obs.observe(x));
+  c._ultima = v.at(-1)?.id; lista.onscroll = () => { c._st = lista.scrollTop; c._grudado = distFim(lista) <= 24; if (c._grudado && c._novas.length) { c._novas = []; c.querySelector('.cv-nova')?.remove(); c._assinatura = null; } };
 }
 
 /* ---------- voz: lê em voz alta cada pergunta nova, com uma voz para cada sessão ---------- */
