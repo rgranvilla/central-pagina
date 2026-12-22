@@ -292,8 +292,8 @@ $('ask').onsubmit = async e => {
   $('novo').value = ''; document.activeElement.blur(); folha(false); montar(); criar(t, j);
 };
 
-/* ---------- conversa: Ricardo, Ravel e Satie num chat; as sessões leem pela escuta com --nome ---------- */
-const SESSOES = ['ravel', 'satie'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
+/* ---------- conversa: Ricardo, Ravel, Satie e Debussy num chat; as sessões leem pela escuta com --nome ---------- */
+const SESSOES = ['ravel', 'satie', 'debussy'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
 const CV_ABERTA = 'central.conversa.aberta', CV_VISTA = 'central.conversa.vista.';
 let rolar = true, cvAberta = localStorage.getItem(CV_ABERTA) === '1', limparEm = 0, anexosPend = [], subindo = false;
 const ANEXO_MAX = 10 * 1024 * 1024, urls = new Map();
