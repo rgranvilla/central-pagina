@@ -14,7 +14,7 @@
 <div id="faixa" class="faixa" role="status" hidden></div>
 <main>
   <header>
-    <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p><button type="button" class="lk small" id="voz" aria-pressed="false" hidden>Ligar a voz</button></div></div>
+    <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p><button type="button" class="lk small" id="voz" aria-pressed="false" hidden>Ligar a voz</button><div id="voz-prog" class="voz-prog" hidden></div></div></div>
     <form id="ask" hidden>
       <label for="novo">O que você precisa?</label>
       <input id="novo" maxlength="500" autocomplete="off">
@@ -50,9 +50,8 @@
       <input id="srv-end" type="url" autocomplete="off" spellcheck="false" placeholder="https://central.devtrails.com.br">
       <label for="srv-chave">Chave do servidor</label>
       <div class="srv-chave"><input id="srv-chave" type="password" autocomplete="off" spellcheck="false"><button type="button" class="lk" id="srv-ver" aria-pressed="false">Mostrar</button></div>
-      <p id="srv-msg" class="muted small" role="status"></p>
-      <button class="btn go">Ligar</button>
-      <button type="button" class="lk" id="srv-desligar" hidden>Desligar</button>
+      <div class="srv-acao"><button class="btn go">Salvar e testar</button><span id="srv-msg" class="muted small" role="status"></span></div>
+      <button type="button" class="lk" id="srv-desligar" hidden>Desligar o servidor</button>
     </form>
   </div>
 </main>

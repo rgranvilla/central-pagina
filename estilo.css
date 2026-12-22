@@ -86,6 +86,11 @@ textarea{resize:vertical}
 @media(prefers-reduced-motion:reduce){.osso{animation:none}}
 .acende{animation:acende 2s ease-out}
 .toast.ok{background:var(--panel);color:var(--ok);border:1px solid var(--ok)}
+.srv-acao{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .rc .lk{margin-left:8px;min-height:32px;font-size:14px}
+.conflito{display:grid;gap:6px;border:1px solid var(--warn);border-radius:8px;padding:10px 14px;background:var(--warn-soft);color:var(--warn);font-size:14px}.conflito p{margin:0}.conflito .lk{justify-self:start;min-height:32px}
+.cv-nova{align-self:center;margin:0 0 6px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);border-radius:16px;min-height:32px;padding:0 14px;font-size:13px;font-weight:600}
+.voz-prog{display:grid;gap:6px;margin-top:8px;font-size:13px;max-width:26rem}.voz-prog p{margin:0}.voz-prog .barra{display:block;height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}.voz-prog .barra i{display:block;height:100%;width:0;background:var(--accent)}.voz-prog .lk,.voz-prog .btn{justify-self:start;min-height:32px}.voz-prog .ac{display:flex;gap:12px;align-items:center}
+#estado.ao-vivo::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
 #estado.aviso{color:var(--warn)}
 .osso.a{width:84px}.osso.b{width:190px}.osso.c{height:120px}

@@ -130,7 +130,10 @@ const Dados = (() => {
     const PASTAS = ['conversa', 'respostas', 'lidas'], VIDA = 60000;   // sem sinal por ~60 s: reconecta (o servidor manda um a cada 25 s)
     const vazio = () => ({ conversa: {}, respostas: {}, lidas: {} });
     let pausaAte = 0, pausaMostra = 0, docs = vazio(), seq = null, carregando = null, primeira = Promise.resolve(), lider = false, esperaLock = null, aviso = '', ciclo = 0, ctl = null, falhas = 0, conexao = 'desligado', aoEvento = () => {}, aoConexao = () => {};
-    const endereco = () => localStorage.getItem(SRV_END), chave = () => localStorage.getItem(SRV_CHAVE);
+    /* Aberta a partir do próprio servidor (https que não é do GitHub Pages, ou a máquina local), o endereço é "esta mesma origem" e só falta a chave.
+       No GitHub Pages nada muda: o endereço continua sendo digitado. */
+    const mesmaOrigem = () => (location.protocol === 'https:' && !/\.github\.io$/.test(location.hostname)) || /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? location.origin : '';
+    const endereco = () => localStorage.getItem(SRV_END) || mesmaOrigem(), chave = () => localStorage.getItem(SRV_CHAVE);
     const ativo = () => !!(endereco() && chave());
     const normalizar = t => { try { const u = new URL(t.trim()); return /^https?:$/.test(u.protocol) ? u.origin : null; } catch { return null; } };
     /* várias abas do dono: só uma mantém o fluxo (Web Locks); ela repassa o que lê às outras por BroadcastChannel.
@@ -239,6 +242,9 @@ const Dados = (() => {
         }
       } finally { clearTimeout(vivo); }
     }
+    let acordar = null;
+    /* "Tentar agora": interrompe a espera do recuo (e um fluxo pendurado) e tenta já; com a chave recusada não adianta */
+    function tentar() { if (conexao === 'chave' || !ativo()) return; acordar?.(); if (conexao !== 'ok') ctl?.abort(); }
     async function manter(meu) {
       let recuo = 1000;
       while (meu === ciclo && ativo()) {
@@ -262,7 +268,7 @@ const Dados = (() => {
         if (meu !== ciclo) return;
         if (Date.now() - inicio > 10000) recuo = 1000;
         falhas++; mudou(falhas >= 3 ? 'caiu' : 'reconectando');
-        await dormir(recuo * (0.75 + Math.random() * 0.5)); recuo = Math.min(recuo * 2, 30000);
+        await Promise.race([dormir(recuo * (0.75 + Math.random() * 0.5)), new Promise(r => { acordar = r; })]); acordar = null; recuo = Math.min(recuo * 2, 30000);
       }
     }
     if (canal) canal.onmessage = ({ data: m }) => {
@@ -297,26 +303,26 @@ const Dados = (() => {
     }
     /* testa endereço e chave antes de guardar: devolve null se está tudo certo, ou a frase para a pessoa */
     async function testar(end, ch) {
-      const e = normalizar(end || ''); if (!e) return 'Confira o endereço (começa com https://).'; if (!(ch || '').trim()) return 'Falta a chave.';
+      const e = normalizar(end || mesmaOrigem()); if (!e) return 'Confira o endereço (começa com https://).'; if (!(ch || '').trim()) return 'Falta a chave.';
       try {
         const r = await fetch(e + '/v1/docs/vista', { cache: 'no-store', signal: AbortSignal.timeout(10000), headers: { Authorization: `Bearer ${ch.trim()}` } });
         if (r.ok || r.status === 404) return null;
         return r.status === 401 ? 'A chave não vale.' : r.status === 403 ? 'Essa chave não tem permissão.' : r.status === 429 ? 'Muitas tentativas. Tente de novo em instantes.' : 'O servidor não aceitou. Tente de novo.';
       } catch { return 'Não consegui falar com o servidor.'; }
     }
-    const configurar = (end, ch) => { const e = normalizar(end || ''); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); localStorage.setItem(SRV_DESDE, new Date().toISOString()); ligar(); return true; };
+    const configurar = (end, ch) => { const e = normalizar(end || mesmaOrigem()); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); localStorage.setItem(SRV_DESDE, new Date().toISOString()); ligar(); return true; };
     const esquecer = () => { localStorage.removeItem(SRV_END); localStorage.removeItem(SRV_CHAVE); localStorage.removeItem(SRV_DESDE); parar(); };
-    return { ativo, endereco, garantir, sobre, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
+    return { ativo, endereco, mesmaOrigem, tentar, garantir, sobre, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
       aoEvento: f => { aoEvento = f; }, aoConexao: f => { aoConexao = f; } };
   })();
 
   /* Caixa de saída: fica no aparelho até o GitHub confirmar. Fechar a página não perde nada. */
   const saida = () => json(localStorage.getItem(SAIDA), []);
   const guardar = v => localStorage.setItem(SAIDA, JSON.stringify(v));
-  let enviando = false, aoMudar = () => {}, espera = 0;  // espera: intervalo da próxima tentativa depois de uma falha (4 s, 8 s… até 60 s)
-  function por(projeto, evento) {
+  let enviando = false, aoMudar = () => {}, espera = 0, conflito = () => null;   // conflito(item): a página diz se o cartão mudou desde que a resposta foi escrita  // espera: intervalo da próxima tentativa depois de uma falha (4 s, 8 s… até 60 s)
+  function por(projeto, evento, extra = {}) {
     const agora = Date.now(), id = `${agora}-${Math.random().toString(36).slice(2, 6)}`;
-    const item = { id, projeto, ate: agora + DESFAZER, evento: { ...evento, em: new Date(agora).toISOString() } };
+    const item = { id, projeto, ate: agora + DESFAZER, ...extra, evento: { ...evento, em: new Date(agora).toISOString() } };
     guardar([...saida(), item]);
     setTimeout(() => enviar(), DESFAZER + 50);
     return item;
@@ -330,7 +336,12 @@ const Dados = (() => {
     try {
       for (const { id } of saida()) {
         const i = saida().find(x => x.id === id);
-        if (!i || i.foi || i.recusado || (!jaja && i.ate > Date.now())) continue;
+        if (!i || i.foi || i.recusado || i.conflito || (!jaja && i.ate > Date.now())) continue;
+        if (i.evento.tipo === 'resposta' && i.falhouEm) {   // resposta que ficou na fila: confere se outra sessão mexeu no cartão antes de gravar
+          const c = conflito(i);
+          if (c === 'esperar') continue;   // a leitura mais nova ainda não chegou; a próxima tentativa confere
+          if (c) { trocar(id, { indo: false, conflito: c }); mudou = true; continue; }
+        }
         trocar(id, { indo: true });
         for (let t = 0; ; t++) {
           try {
@@ -347,7 +358,7 @@ const Dados = (() => {
             if ([403, 422, 507].includes(e.status) && Srv.ativo()) { trocar(id, { indo: false, falhou: true, recusado: true, ...motivoRecusa(e) }); break; }   // o servidor recusou o texto: não repete
             if (e.status === 422) break;               // já tinha chegado
             if (e.status === 409 && t < 8) { await new Promise(r => setTimeout(r, 600 * (t + 1) + Math.random() * 400)); continue; }  // outra gravação ao mesmo tempo
-            trocar(id, { indo: false, falhou: true }); throw e;
+            trocar(id, { indo: false, falhou: true, falhouEm: Date.now() }); throw e;
           }
         }
         // `foi` mantém a resposta na tela até a próxima leitura trazê-la do GitHub
@@ -401,5 +412,5 @@ const Dados = (() => {
     const atual = await tudo();
     await gravar('projetos.json', [...atual.projetos, { id, nome }], `projeto ${id}`, { sha: atual.projetosOid });
   }
-  return { CHAVE, servidor: Srv, ordem, descartar, versao, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, concluirFrente, novoProjeto, aoMudar: f => { aoMudar = f; } };
+  return { CHAVE, servidor: Srv, ordem, descartar, versao, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, concluirFrente, novoProjeto, aoMudar: f => { aoMudar = f; }, aoConferir: f => { conflito = f; }, marcarItem: trocar };
 })();

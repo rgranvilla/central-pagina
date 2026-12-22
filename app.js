@@ -19,7 +19,7 @@ function montar() {
     const m = new Map((D.estado[j] || []).map(([id, p]) => [id, { l: [], v: [], ...p, id, j, k: `${j}/${id}`, f: p.f && `${j}/${p.f}`, prim: '' }]));
     const lidas = D.lidas[j] || new Set(), chegou = new Set((D.respostas[j] || []).map(([id]) => id));
     const ev = [...(D.respostas[j] || []).map(([id, e]) => [id, e, lidas.has(id) ? 'read' : 'sent']),
-      ...Dados.saida().filter(i => i.projeto === j && !chegou.has(i.id)).map(i => [i.id, i.evento, i.foi ? 'sent' : i.falhou ? 'falha' : 'pend'])]
+      ...Dados.saida().filter(i => i.projeto === j && !chegou.has(i.id) && !i.conflito).map(i => [i.id, i.evento, i.foi ? 'sent' : i.falhou ? 'falha' : 'pend'])]
       .sort((a, b) => a[0] < b[0] ? -1 : 1);
     for (const [id, e, rc] of ev) {
       let p = m.get(e.pedido);
@@ -66,11 +66,11 @@ $('undo').onclick = () => {
   const ok = ultimo && Dados.tirar(ultimo.id); montar(); draw(); $('projs').firstChild.focus();
   if (ok) { $('toast').hidden = true; ultimo = null; } else dizer('Já foi enviado. Escreva no pedido para corrigir.');
 };
-function agir(p, evento, aviso, foco = true) {
-  const item = Dados.por(p.j, { pedido: p.id, ...evento });
+function agir(p, evento, aviso, foco = true, extra = {}) {
+  const item = Dados.por(p.j, { pedido: p.id, ...evento }, extra);
   montar(); draw(); (foco && $('b' + p.k) || $('projs').firstChild).focus(); dizer(aviso, item);
 }
-function responder(p, x) { x = x.trim(); if (!x) return; delete draft[p.k]; agir(p, { tipo: 'resposta', texto: x }, 'Resposta pronta. Enviando em 10 segundos.'); }
+function responder(p, x) { x = x.trim(); if (!x) return; delete draft[p.k]; agir(p, { tipo: 'resposta', texto: x }, 'Resposta pronta. Enviando em 10 segundos.', true, { base: assinatura(p.j, p.id) }); }
 function criar(t, j, origem) {
   if (fr && F.find(f => f.k === fr)?.j !== j) fr = null;
   const p = { j, id: 'p' + Date.now() }; p.k = `${j}/${p.id}`; open = p.k; if (cur !== 'all') cur = j;
@@ -83,6 +83,8 @@ const RC = { pend: 'Enviando em instantes', falha: 'Guardada neste aparelho: sai
 function item(p) {
   const w = el('div'), ab = open === p.k, b = btn('row', '', () => { open = ab ? null : p.k; draw(); $('b' + p.k).focus(); }), t = el('b'), f = F.find(x => x.k === p.f);
   t.append(p.t); b.id = 'b' + p.k; b.setAttribute('aria-expanded', ab); if (mudados.has(p.k)) b.classList.add('acende');
+  const cf = Dados.saida().find(i => i.conflito && i.projeto === p.j && i.evento.pedido === p.id);
+  if (cf) t.append(el('span', 'stuck', 'Resposta não gravada'));
   if (cur === 'all') t.append(el('span', 'pj', nome(p.j)));
   if (f) { const x = el('span', 'pj'), i = el('i', 'fd'); i.style.setProperty('--c', f.cor); x.append(i, f.nome); t.append(x); }
   if (p.de) t.append(el('span', 'pj de', quem(p.de)));
@@ -99,6 +101,12 @@ function item(p) {
   }
   if (p.o?.length) { const o = el('div', 'opts'); p.o.forEach(({ r, c }) => { const x = btn('btn', r, () => responder(p, r)); if (c) x.append(el('small', '', c)); o.append(x); }); d.append(o); }
   if (p.d) { const x = el('div', 'det'); x.append(el('b', '', 'Detalhes'), el('p', '', p.d)); d.append(x); }
+  if (cf) {
+    const n = el('div', 'conflito'), tx = (cf.evento.texto || '').length > 40 ? cf.evento.texto.slice(0, 40) + '…' : cf.evento.texto;
+    n.append(el('p', '', `Sua resposta "${tx}" não foi gravada: outra sessão atualizou este cartão às ${hh(cf.conflito.em)}.`),
+      btn('lk', 'Ver como ficou e responder de novo', () => { Dados.descartar(cf.id); open = p.k; draw(); $('r' + p.k)?.focus(); }));
+    n.querySelector('p').title = 'O cartão abaixo já mostra a versão nova. Nada foi gravado por cima dela.'; d.append(n);
+  }
   if (p.rc) {
     const r = el('p', 'rc ' + p.rc, (p.pediu ? 'Pedido de detalhes: ' : '') + RC[p.rc]);
     if (p.rc === 'falha' && p.rcId) r.append(btn('lk', 'Cancelar', () => cancelar(p.rcId)));
@@ -405,6 +413,11 @@ function conversa() {
   }
   if (!cvAberta) { c.replaceChildren(topo); return; }
   const lista = el('div', 'cv-lista'); lista.setAttribute('role', 'log'); lista.setAttribute('aria-label', 'Mensagens');
+  /* mensagem nova: acende por 2 s; se a pessoa subiu a lista, a tela não rola e uma pílula avisa */
+  const jaVistas = c._vistas, ult = v.at(-1), chegou = c._ultima ? v.filter(m => m.id > c._ultima && m.de !== 'ricardo') : [];
+  const seguir = rolar || (ult && c._ultima && ult.id > c._ultima && (c._topo === undefined || ult.de === 'ricardo'));
+  c._novas = seguir ? [] : [...(c._novas || []), ...chegou];
+  c._vistas = new Set(v.map(m => m.id));
   if (!v.length) lista.append(el('p', 'empty', 'Nenhuma mensagem ainda.'));
   v.forEach(m => {
     /* com o servidor ligado, a mensagem recusada ou esperando na fila ganha borda e uma linha de situação (texto na cor normal) */
@@ -413,6 +426,7 @@ function conversa() {
     const alvo = m.para === 'todos' ? 'todos' : m.para === 'ricardo' ? 'você' : quem(m.para);
     h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend && !fila && !rec ? (m.falhou ? 'não foi, tentando de novo' : 'enviando') : ha(min(m.em))}`));
     x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); if (rec || fila) x.style.setProperty('--c', rec ? 'var(--bad)' : 'var(--warn)');
+    if (jaVistas && !jaVistas.has(m.id) && !eu) x.classList.add('acende');
     x.append(h); if (m.texto) x.append(el('p', '', m.texto)); if (m.anexos?.length) x.append(anexosDe(m));
     if (rec || fila) {
       const s = el('div', 'cv-sit', rec ? m.motivo || 'O servidor recusou esta mensagem.' : S.ativo() && S.pausado() ? `Guardada: sai às ${hh(S.pausaHora())}.` : S.ativo() ? 'Guardada: sai quando o servidor voltar.' : 'Guardada neste aparelho: sai quando a conexão voltar.');
@@ -421,7 +435,7 @@ function conversa() {
     }
     if (rec) {
       const ac = el('div', 'cv-ac');
-      ac.append(btn('lk', 'Copiar o texto', () => { navigator.clipboard?.writeText(m.texto || '').then(() => dizer('Texto copiado.'), () => dizer('Não deu para copiar.')); }), btn('lk', 'Apagar', () => cancelar(m.id)));
+      ac.append(btn('lk', 'Copiar o texto', () => { navigator.clipboard?.writeText(m.texto || '').then(() => { dizer('Texto copiado.'); Dados.marcarItem(m.id, { copiado: true }); pintarEstado(); }, () => dizer('Não deu para copiar.')); }), btn('lk', 'Apagar', () => cancelar(m.id)));
       x.append(ac);
     }
     lista.append(x);
@@ -460,10 +474,15 @@ function conversa() {
   anexar.title = 'Arquivo ou imagem, até 10 MB. Nada sob sigilo.'; dica.append(anexar, el('span', 'muted', 'ou cole e arraste aqui · até 10 MB'));
   bs.append(...[['todos', 'Enviar'], ...SESSOES.map(n => [n, 'Enviar ao ' + quem(n)])].map(([k, r]) => { const b = btn('btn' + (k === 'todos' ? ' go' : ''), subindo ? 'Enviando…' : r, () => enviar(k)); b.disabled = subindo; if (k === 'todos') b.title = 'Envia ao Ravel e à Satie (Enter)'; return b; }));
   g.onsubmit = e => { e.preventDefault(); enviar('todos'); }; g.append(...(anexosPend.length ? [pend] : []), tx, dica, bs, arq);
-  c.replaceChildren(topo, lista, g);
+  const nos = [topo, lista];
+  if (c._novas.length) {
+    const quem1 = new Set(c._novas.map(m => m.de)), n = c._novas.length;
+    nos.push(btn('cv-nova', `${n} ${n > 1 ? 'mensagens novas' : 'mensagem nova'}${quem1.size === 1 ? ' do ' + quem([...quem1][0]) : ''} ↓`, () => { c._novas = []; c._topo = undefined; c.querySelector('.cv-nova')?.remove(); lista.scrollTop = lista.scrollHeight; $('cv-texto')?.focus({ preventScroll: true }); }));
+  }
+  c.replaceChildren(...nos, g);
   const fim = lista.scrollHeight - lista.clientHeight;
-  if (rolar || v.at(-1)?.id > (c._ultima || '')) { lista.scrollTop = fim; rolar = false; } else lista.scrollTop = Math.min(c._topo ?? fim, fim);
-  c._ultima = v.at(-1)?.id; lista.onscroll = () => { c._topo = lista.scrollTop; if (lista.scrollTop >= fim - 8) c._topo = undefined; };
+  if (rolar || seguir) { lista.scrollTop = fim; rolar = false; if (seguir) c._topo = undefined; } else lista.scrollTop = Math.min(c._topo ?? fim, fim);
+  c._ultima = v.at(-1)?.id; lista.onscroll = () => { c._topo = lista.scrollTop; if (lista.scrollTop >= fim - 8) { c._topo = undefined; if (c._novas.length) { c._novas = []; c.querySelector('.cv-nova')?.remove(); } } };
 }
 
 /* ---------- voz: lê em voz alta cada pergunta nova, com uma voz para cada sessão ---------- */
@@ -475,7 +494,7 @@ const Voz = (() => {
      (voz.py) e fica em audio/PROJETO/; a página toca o arquivo, e o que ainda não tem áudio espera até 3 minutos.
      Se a geração não está pronta, não existe neste aparelho ou falha, a página volta sozinha ao arquivo. */
   const OUVIDOS = 'central.ouvidos', ESPERA = 180000, HORA = 3600000, som = new Audio();
-  let on = false, tocando = false, geracao = 0, motor = null, progresso = '';
+  let on = false, tocando = false, geracao = 0, motor = null, baixando = null, preparando = false;   // baixando: 0 a 1 enquanto os modelos descem; preparando: já baixou, falta a primeira frase
   const fila = [], pendentes = new Map(), emFila = new Set(), tentadas = new Set(), ruins = new Set();
   const ouvidos = () => { try { return new Set(JSON.parse(localStorage.getItem(OUVIDOS)) || []); } catch { return new Set(); } };
   const ouvir = nomes => { const o = [...ouvidos(), ...nomes]; localStorage.setItem(OUVIDOS, JSON.stringify([...new Set(o)].slice(-300))); };
@@ -510,7 +529,7 @@ const Voz = (() => {
         if (g !== geracao) return;
         p = it.next(); p.catch(() => {});   // gera a próxima frase enquanto esta toca
         await tocarBlob(r.value);
-        if (!tocou) { tocou = true; ouvir([x.n]); }   // só vale como ouvido depois que tocou
+        if (!tocou) { tocou = true; ouvir([x.n]); if (preparando) { preparando = false; blocoVoz(); } }   // só vale como ouvido depois que tocou
       }
       if (!tocou && g === geracao) ouvir([x.n]);   // nada a falar
     } catch (e) {
@@ -535,7 +554,7 @@ const Voz = (() => {
     };
     try { await (navigator.locks ? navigator.locks.request('central-voz', fala) : fala()); }
     catch (e) { console.warn('fala não tocou:', e); }
-    finally { emFila.delete(x.n); tocando = false; tocar(); }
+    finally { emFila.delete(x.n); tocando = false; if (!fila.length && preparando) { preparando = false; blocoVoz(); } tocar(); }
   }
   /* o que deveria ter áudio agora: falas das sessões e perguntas que esperam você.
      pode = a voz gerada aqui também fala (as mesmas regras do voz.py: fala de sessão com texto e de até 1 hora; pergunta só do Ravel e da Satie) */
@@ -545,7 +564,7 @@ const Voz = (() => {
       const k = 'central.ouvida-conversa.' + j.id, c = D.conversa?.[j.id] || [], ultima = localStorage.getItem(k);
       if (c.length) {
         const ords = c.map(([id, m]) => Dados.ordem(id, m));
-        if (ultima !== null) c.filter(([id, m]) => depoisDe({ id, ord: Dados.ordem(id, m) }, ultima) && m.de !== 'ricardo').forEach(([id, m]) => { v.push([j.id, id + '.m4a', m.texto, m.de, !!m.de && !!m.texto?.trim() && Date.now() - (m.srvEm ? Date.parse(m.srvEm) : parseInt(id)) <= HORA]); rolar = true; });
+        if (ultima !== null) c.filter(([id, m]) => depoisDe({ id, ord: Dados.ordem(id, m) }, ultima) && m.de !== 'ricardo').forEach(([id, m]) => { v.push([j.id, id + '.m4a', m.texto, m.de, !!m.de && !!m.texto?.trim() && Date.now() - (m.srvEm ? Date.parse(m.srvEm) : parseInt(id)) <= HORA]); });   // a lista rola até a mensagem nova só se a pessoa está no fim (ver conversa())
         localStorage.setItem(k, ords.reduce((x, y) => x > y ? x : y));   // a maior hora do servidor já vista, não o último id
       }
     }
@@ -567,23 +586,42 @@ const Voz = (() => {
   }
   function botao() {
     const b = $('voz'); b.hidden = false;
-    b.textContent = on ? 'Voz ligada' + progresso : 'Ligar a voz'; b.setAttribute('aria-pressed', on);
+    b.textContent = on ? 'Voz ligada' : 'Ligar a voz'; b.setAttribute('aria-pressed', on); blocoVoz();
     b.title = on ? 'Fala em voz alta cada mensagem do Ravel e da Satie e cada pergunta nova. Clique para desligar.' : 'Fala em voz alta cada mensagem das sessões (Ravel, Satie, Poulenc e Debussy têm vozes próprias). Vale enquanto a página estiver aberta. Na primeira vez baixa os modelos de voz.';
+  }
+  /* progresso do download dos modelos: só aparece enquanto baixa (primeira vez neste aparelho) ou prepara a primeira frase */
+  function blocoVoz() {
+    const z = $('voz-prog'), cheio = on && (baixando !== null || preparando);
+    z.hidden = !cheio; if (!cheio) { z.replaceChildren(); return; }
+    const esp = fila.length + pendentes.size, pct = Math.round((baixando ?? 1) * 100);
+    const t = el('p', '', baixando !== null ? `Baixando as vozes. ${pct}%` : 'Preparando a voz…');
+    z.title = 'Os modelos de voz são baixados uma vez e ficam guardados neste aparelho.';
+    const nodes = [t];
+    if (baixando !== null) {
+      const b = el('span', 'barra'), i = el('i'); i.style.width = pct + '%'; b.append(i); b.setAttribute('role', 'progressbar'); b.setAttribute('aria-valuenow', pct); b.setAttribute('aria-valuemin', 0); b.setAttribute('aria-valuemax', 100); b.setAttribute('aria-label', 'Download das vozes');
+      nodes.push(b, btn('lk', 'Cancelar', () => $('voz').click()));
+    }
+    if (esp) nodes.push(el('p', 'muted', `${esp} ${esp > 1 ? 'falas esperam' : 'fala espera'}. ${esp > 1 ? 'Começam' : 'Começa'} a tocar quando a voz chegar. Só acontece uma vez neste aparelho.`));
+    z.replaceChildren(...nodes);
   }
   /* depois de ligar: carrega o motor e as vozes, uma de cada vez; a Satie só se o aparelho tem WebGPU */
   async function prepararGeracao(g) {
     if (semGeracao()) return;
     try { motor ??= await import('./voz/motor.js' + VER); } catch (e) { console.warn('voz gerada indisponível:', e); return; }
-    for (const [voz, nome] of [['piper', 'voz do Ravel'], ['kokoro', 'voz da Satie']]) {
+    const vozes = [['piper', 'voz do Ravel'], ['kokoro', 'voz da Satie']];
+    for (const [k, [voz, nome]] of vozes.entries()) {
       if (g !== geracao) return;
       try {
-        await motor.carregar(voz, f => { progresso = ` · baixando a ${nome} ${Math.round(f * 100)}%`; botao(); });
+        await motor.carregar(voz, f => { if (g === geracao) { baixando = (k + f) / vozes.length; blocoVoz(); } });
       } catch (e) { console.warn(`${nome}: não carregou, usa o áudio gravado:`, e); }
-      progresso = ''; botao(); novas();   // o que esperava passa a ser gerado aqui
+      if (g !== geracao) return;
+      if (k === vozes.length - 1) { baixando = null; preparando = fila.length + pendentes.size > 0; }
+      botao(); novas();   // o que esperava passa a ser gerado aqui
     }
+    if (!fila.length && !tocando) preparando = false; botao();
   }
   $('voz').onclick = async () => {
-    if (on) { on = false; geracao++; fila.length = 0; emFila.clear(); som.pause(); soltar?.(); progresso = ''; botao(); return; }
+    if (on) { on = false; geracao++; fila.length = 0; emFila.clear(); som.pause(); soltar?.(); baixando = null; preparando = false; botao(); return; }
     await novas(); pendentes.clear(); on = true;   // o que já existia conta como ouvido
     { try { som.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; await som.play(); } catch { /* destrava o som neste aparelho */ } }
     botao(); prepararGeracao(++geracao);
@@ -596,23 +634,34 @@ const Voz = (() => {
 /* Duas fontes, dois estados, uma faixa no topo (âmbar: a página resolve sozinha; vermelho: só você resolve).
    Regra: o que já foi lido nunca some; a página diz a hora do que mostra. Sem servidor configurado, só a parte do GitHub aparece. */
 const Fonte = { lidoEm: 0, falhas: 0, proxima: 0, limite: null, inicio: 0, tentando: false };   // leitura do GitHub; limite: {volta} quando o GitHub mandou parar
-const ESPERAS = [5000, 20000, 60000], ESPERA_FIM = 120000, LIMITE_SEM_HORA = 600000, LIGAR_ATE = 8000;
-let estadoTexto = '', estadoFalha = false, okAte = 0, ligandoDesde = 0, lendoVisivel = false, semVista = false, filaVista = new Set();
+const ESPERAS = [5000, 20000, 60000], ESPERA_FIM = 120000, LIMITE_SEM_HORA = 600000, SEM_SERVIDOR = 120000, LIGAR_ATE = 8000;
+let estadoTexto = '', estadoFalha = false, okAte = 0, quedaDesde = 0, ligandoDesde = 0, lendoVisivel = false, semVista = false, filaVista = new Set();
 const hh = ms => { const d = new Date(ms), m = d.getMinutes(); return d.getHours() + 'h' + (m ? String(m).padStart(2, '0') : ''); };   // hora local do navegador
 const hm = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const faltam = ms => { const s = Math.max(1, Math.ceil(ms / 1000)); return s < 60 ? `${s} s` : `${Math.ceil(s / 60)} min`; };
 const rel = ms => { const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? 'agora há pouco' : m < 60 ? `há ${m} min` : `há ${Math.floor(m / 60)} h`; };
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 /* envios que não saíram por falta de conexão e esperam neste aparelho */
-const guardados = () => Dados.saida().filter(i => !i.foi && !i.recusado && (i.falhou || i.ate <= Date.now()));   // passou a janela de desfazer e ainda não saiu
+const guardados = () => Dados.saida().filter(i => !i.foi && !i.recusado && !i.conflito && (i.falhou || i.ate <= Date.now()));   // passou a janela de desfazer e ainda não saiu
 /* cancelar tira da fila sem contar como entregue */
 const cancelar = id => { filaVista.delete(id); Dados.descartar(id); };
-const recusados = () => Dados.saida().filter(i => i.recusado);
+const recusados = () => Dados.saida().filter(i => i.recusado && !i.copiado);
+function abrirServidor(foco) {
+  const f = $('servidor'); if (f.hidden) $('srv-abrir').click();
+  if (foco) { $('srv-chave').focus(); f.scrollIntoView({ block: 'center' }); }
+}
+function verRecusada() {
+  if (!cvAberta) { cvAberta = true; localStorage.setItem(CV_ABERTA, '1'); rolar = true; conversa(); }
+  const m = document.querySelector('.cv-m.rec'); if (m) { m.scrollIntoView({ block: 'center' }); m.classList.add('acende'); m.tabIndex = -1; m.focus({ preventScroll: true }); }
+}
 /* o que a faixa diz agora; `queda` marca "sem conexão" (para o aviso de volta) */
 function faixaAtual() {
   const S = Dados.servidor, c = S.ativo() ? S.conexao() : null, rec = recusados(), g = guardados().length, agora = Date.now();
-  if (c === 'chave') return { cor: 'bad', t: 'A chave do servidor não vale', dica: S.aviso() || 'O servidor recusou a chave. Confira em "Servidor da Central".' };
-  if (rec.length) return { cor: 'bad', t: /sem espaço/.test(rec[0].motivo || '') ? 'O servidor está sem espaço' : 'O servidor recusou uma mensagem', dica: rec[0].tecnico };
+  if (c === 'chave') return { cor: 'bad', t: 'A chave do servidor não vale mais. Informe a chave de novo para voltar ao vivo.', acao: ['Informar a chave', () => abrirServidor(true)], dica: S.aviso() || 'O servidor recusou a chave.' };
+  if (rec.length) {
+    const semEspaco = /sem espaço/.test(rec[0].motivo || '');
+    return { cor: 'bad', t: semEspaco ? 'O servidor está sem espaço. A mensagem não foi enviada.' : rec.length === 1 ? 'O servidor recusou 1 mensagem. Ela não foi entregue e não será reenviada.' : `O servidor recusou ${rec.length} mensagens. Elas não foram entregues e não serão reenviadas.`, acao: [rec.length === 1 ? 'Ver a mensagem' : 'Ver as mensagens', verRecusada], dica: rec[0].tecnico };
+  }
   if (Fonte.limite) {
     const v = Fonte.limite.volta;
     return { cor: 'bad', queda: true, titulo: v ? `A Central volta às ${hh(v)}.` : 'A Central chegou ao limite de leituras.', t: (v ? 'O GitHub limitou as leituras. A página parou de tentar e volta sozinha nessa hora.' : 'O GitHub limitou as leituras e não disse quando volta. A página tenta de novo a cada 10 min.') + ' Enquanto isso, fale com a Central pelo chat do Claude no VS Code.' + (g ? ` ${plural(g, 'envio guardado', 'envios guardados')} neste aparelho.` : ''), dica: 'Limite de leituras da API do GitHub.' };
@@ -625,10 +674,11 @@ function faixaAtual() {
       return { cor: 'warn', queda: true, titulo: 'Sem conexão.', t: `${lido} ${quando}${g ? ` ${plural(g, 'envio guardado', 'envios guardados')} neste aparelho. Saem quando a conexão voltar.` : ''}`.trim(), acao: ['Tentar agora', () => ler(true)], dica: 'Não consegui ler o GitHub. A página tenta de novo sozinha.' };
     }
   }
-  if (c === 'caiu') return { cor: 'warn', t: 'Sem conexão com o servidor', dica: 'A página tenta de novo sozinha. O que você escrever fica na fila.' };
+  if (S.ativo() && c !== 'ok' && c !== 'desligado') {
+    const desde = quedaDesde || ligandoDesde, longa = desde && agora - desde > (okAte ? SEM_SERVIDOR : LIGAR_ATE);
+    if (longa && c !== null) return { cor: 'warn', queda: true, titulo: 'Sem conexão com o servidor.', t: `${okAte ? `Mostrando o que chegou até ${hh(okAte)}.` : 'Ainda não consegui ligar.'}${g ? ` ${plural(g, 'mensagem guardada', 'mensagens guardadas')}.` : ''}`, acao: ['Tentar agora', () => S.tentar()], dica: 'A página tenta de novo sozinha.' };
+  }
   if (S.pausado()) return { cor: 'warn', t: `Limite diário de envios atingido. Segue às ${hh(S.pausaHora())}.`, dica: 'O servidor aceita um número de envios por dia. O que falta espera na fila.' };
-  if (c === 'reconectando') return { cor: 'warn', t: 'Reconectando ao servidor…' };
-  if (c === 'ligando' && Date.now() - ligandoDesde > 1000) return { cor: 'warn', t: 'Conectando ao servidor…' };
   return null;
 }
 /* a linha de estado: hora do que está na tela e, com o servidor ligado, "Ao vivo" */
@@ -638,7 +688,10 @@ function linhaEstado() {
   if (!D) return { t: estadoTexto, falha: estadoFalha };
   if (Fonte.limite) return { t: `Lido às ${hm(Fonte.lidoEm)}, ${rel(Fonte.lidoEm)}`, aviso: true };
   if (Fonte.falhas > 0 && Fonte.lidoEm) return { t: `Lido às ${hm(Fonte.lidoEm)}, ${rel(Fonte.lidoEm)}`, aviso: true };
-  if (c === 'caiu' && okAte && /^Em dia às /.test(estadoTexto)) return { t: 'Mostrando o que foi lido às ' + hm(okAte), aviso: true };
+  if (c === 'caiu' && okAte && Date.now() - quedaDesde > SEM_SERVIDOR) return { t: 'Mostrando o que foi lido às ' + hm(okAte), aviso: true };
+  if (c === 'reconectando' || c === 'caiu') return { t: `Reconectando… dados das ${hh(okAte || Fonte.lidoEm)}`, aviso: true };
+  if (c === 'ligando') return { t: 'Ligando ao servidor…' };
+  if (c === 'ok' && /^Em dia às /.test(estadoTexto)) return { t: 'Ao vivo', vivo: true, dica: 'Conversa e respostas chegam na hora pelo servidor. ' + estadoTexto + '.' };
   if (lendoVisivel && /^Em dia às /.test(estadoTexto)) return { t: estadoTexto + ' · lendo…' };
   return { t: estadoTexto, falha: estadoFalha };
 }
@@ -707,24 +760,27 @@ function iniciar() {
 Dados.servidor.aoEvento(() => {
   if (!D) return;
   Dados.servidor.sobre(D); Dados.limpar(D);
-  if (document.activeElement?.matches('input,textarea,select')) montar(); else redesenhar();   // montar() também avisa a voz
+  if (document.activeElement?.id === 'cv-texto') { montar(); conversa(); const t = $('cv-texto'); if (t) { const s = [t.selectionStart, t.selectionEnd]; t.focus({ preventScroll: true }); t.setSelectionRange(...s); } }   // escrevendo na conversa: a lista atualiza, o campo fica como está
+  else if (document.activeElement?.matches('input,textarea,select')) montar(); else redesenhar();   // montar() também avisa a voz
 });
 let conexaoAntes = null;
 Dados.servidor.aoConexao(c => {
-  if (conexaoAntes === 'ok' && c !== 'ok') okAte = Date.now();
-  if (c === 'ligando') { ligandoDesde = Date.now(); setTimeout(pintarEstado, 1100); }
+  if (conexaoAntes === 'ok' && c !== 'ok') { okAte = Date.now(); quedaDesde = okAte; }
+  if (c === 'ok') { quedaDesde = 0; if (conexaoAntes !== 'ok') Dados.enviar(); }
+  if (c === 'ligando') { ligandoDesde = Date.now(); quedaDesde = 0; okAte = 0; }
   conexaoAntes = c; pintarEstado();
 });
 function situacaoServidor() {
   const S = Dados.servidor, on = S.ativo();
-  $('srv-sit').textContent = on ? `Ligado a ${new URL(S.endereco()).host} desde ${hh(Date.parse(S.desde()) || Date.now())}` : 'Desligado: a página lê do GitHub';
+  $('srv-sit').textContent = on ? `Ligado desde ${hh(Date.parse(S.desde()) || Date.now())}` : 'Desligado: a página lê do GitHub';
   $('srv-sit').title = on ? S.endereco() : '';
   $('srv-desligar').hidden = !on; $('srv-chave').placeholder = on ? 'Guardada neste aparelho' : '';
+  $('srv-end').placeholder = S.mesmaOrigem() ? 'Esta mesma origem (' + new URL(S.mesmaOrigem()).host + ')' : 'https://central.devtrails.com.br';
 }
 const fecharServidor = () => { $('servidor').hidden = true; $('srv-abrir').setAttribute('aria-expanded', 'false'); };
 $('srv-abrir').onclick = () => {
   const f = $('servidor'); f.hidden = !f.hidden; $('srv-abrir').setAttribute('aria-expanded', !f.hidden);
-  if (!f.hidden) { $('srv-end').value = Dados.servidor.endereco() || ''; $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor(); $('srv-end').focus(); }
+  if (!f.hidden) { $('srv-end').value = localStorage.getItem('central.servidor.endereco') || ''; $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor(); $(Dados.servidor.mesmaOrigem() ? 'srv-chave' : 'srv-end').focus(); }
 };
 $('srv-ver').onclick = () => { const v = $('srv-chave').type === 'password'; $('srv-chave').type = v ? 'text' : 'password'; $('srv-ver').textContent = v ? 'Ocultar' : 'Mostrar'; $('srv-ver').setAttribute('aria-pressed', v); };
 $('servidor').onsubmit = async e => {
@@ -734,9 +790,18 @@ $('servidor').onsubmit = async e => {
   const erro = await S.testar($('srv-end').value, chave);
   bt.disabled = false;
   if (erro) { $('srv-msg').textContent = erro; return; }
-  S.configurar($('srv-end').value, chave); $('srv-chave').value = ''; $('srv-msg').textContent = 'Ligado'; situacaoServidor(); ler(true);
+  S.configurar($('srv-end').value, chave); $('srv-chave').value = ''; $('srv-msg').textContent = 'Testado: funcionou'; situacaoServidor(); ler(true);
 };
 $('srv-desligar').onclick = () => { Dados.servidor.esquecer(); $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor(); pintarEstado(); ler(true); dizer('Servidor desligado. A página volta a usar só o GitHub.'); };
+/* resposta que ficou na fila: antes de gravar, confere se outra sessão mexeu no cartão enquanto ela esperava */
+const assinatura = (j, id) => { const e = (D?.estado[j] || []).find(([x]) => x === id)?.[1]; return e ? `${e.s}|${(e.l || []).length}|${e.q || ''}` : ''; };
+Dados.aoConferir(i => {
+  if (!D) return 'esperar';
+  if (Fonte.lidoEm < i.falhouEm) { ler(true); return 'esperar'; }   // a leitura mais nova ainda não chegou
+  if (i.base == null || assinatura(i.projeto, i.evento.pedido) === i.base) return null;
+  const ult = (D.estado[i.projeto] || []).find(([x]) => x === i.evento.pedido)?.[1]?.l?.[0]?.[0], t = typeof ult === 'number' ? ult : Date.parse(ult);
+  return { em: isNaN(t) ? Date.now() : t };
+});
 Dados.aoMudar(() => { redesenhar(); pintarEstado(); ler(true); });
 $('entrar').onsubmit = e => { e.preventDefault(); localStorage.setItem(Dados.CHAVE, $('chave').value.trim()); $('chave').value = ''; iniciar(); };
 $('sair').onclick = async () => {
