@@ -31,7 +31,7 @@ header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:16p
 .sk{display:grid;gap:10px;padding:8px 0}.sk i{height:14px;border-radius:6px;background:var(--sunk)}.sk i:nth-child(3){width:60%}@media(prefers-reduced-motion:no-preference){.sk i{animation:sk 1s ease-in-out infinite alternate}@keyframes sk{to{opacity:.35}}}
 .toast{position:fixed;z-index:9;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);display:flex;gap:14px;align-items:center;min-height:56px;background:var(--fg);color:var(--bg);border-radius:10px;padding:6px 16px;box-shadow:0 6px 24px #0005}.toast button{min-height:44px;border:0;background:none;font-weight:600;text-decoration:underline}.toast :focus-visible{outline-color:var(--bg)}
 @media(max-width:860px){header,#lists,.ug{grid-template-columns:minmax(0,1fr)}.ug>*+*{border-left:0;border-top:1px solid var(--line)}.tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
-@media(max-width:560px){main{gap:16px;padding:14px 16px 96px}input,select,textarea{font-size:16px}.brand{gap:12px}.brand canvas{width:132px;height:104px;margin:0}h1{font-size:24px}
+@media(max-width:560px){main{gap:16px;padding:14px 16px 96px}input,select,textarea{font-size:16px}.brand{gap:12px}.brand canvas{order:2;width:72px;height:72px;margin:0 0 0 auto}.brand>div{min-width:0}.brand p,.brand .lk{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.brand .lk{display:block;text-align:left}h1{font-size:24px}
 .tiles{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.tile{padding:10px 2px;justify-items:center;border-radius:12px}.tile strong{font-size:22px;line-height:28px;order:-1}.tile.use strong{font-size:17px}.tile span{font-size:12px}.tile small,.long{display:none}.short{display:inline}
 .eb{display:grid;grid-template-columns:1fr 1fr}.eb button{min-width:0;padding:6px 12px}.eb button:nth-child(2n){border-right:0}.eb button:nth-child(n+3){border-top:1px solid var(--line)}.eb span{overflow:hidden;text-overflow:ellipsis}
 .opts,.tips li{grid-template-columns:minmax(0,1fr)}.tips .btn{justify-self:start}
@@ -145,7 +145,7 @@ header>#projs{grid-column:2;grid-row:1;justify-self:end;max-width:460px;min-widt
 .cv-fb{border:1px solid var(--line);background:none;border-radius:8px;padding:0 10px;min-height:32px;font-size:12px;color:inherit}.cv-fb:hover{border-color:var(--accent)}
 .cv-quem{font-size:12px;font-weight:600;white-space:nowrap}
 @media(min-width:1280px){
-.conversa{right:20px;bottom:20px;width:min(360px,calc(100vw - 40px));border-radius:16px;box-shadow:0 18px 48px #0007}.conversa.aberta{height:min(640px,calc(100vh - 40px))}.conversa:not(.aberta){width:auto;min-width:200px}
+.conversa{right:16px;bottom:16px;width:min(360px,calc(100vw - 32px));border-radius:16px;box-shadow:0 18px 48px #0007}.conversa.aberta{top:16px;height:auto}.conversa:not(.aberta){width:auto;min-width:200px}
 .cv-cab{display:block}
 }
 /* Mesa, M3 (desliza): com a conversa aberta, o painel sai de cena, fica a aba de 44 px e a Mesa ganha a margem da conversa */
@@ -167,3 +167,5 @@ body.cv-aberta .brand canvas{width:200px;height:140px}
 }
 
 .cv-dest{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}.cv-dest::-webkit-scrollbar{display:none}.cv-d{flex:none;min-height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--muted);font-size:13px}.cv-d[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--fg);font-weight:600}.cv-bs .btn{flex:1}
+
+.cartao.curto .row{padding:9px 16px;min-height:38px}.cartao.curto .row b{font-weight:500;font-size:14px}.mais-hoje{justify-self:start;min-height:36px;margin-top:4px}

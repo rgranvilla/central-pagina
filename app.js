@@ -9,7 +9,7 @@ const G = [['wait', 'Esperando você', 'Esperando'], ['run', 'Em andamento', 'Fa
 const larga = matchMedia('(min-width:1280px)'); let painelOn = false, dentroAgora = false; const lugares = [];
 const GERAL = 'geral';                // a frente de quem não tem outra
 const COR = i => `var(--f${i % 5 + 1})`;
-let D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true, abaF = 'dev', fim = null;   // fim: {k, feito, ficou} do formulário de concluir aberto
+let verHoje = false, D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true, abaF = 'dev', fim = null;   // fim: {k, feito, ficou} do formulário de concluir aberto
 const draft = {};
 
 /* ---------- dos arquivos para a tela ---------- */
@@ -92,7 +92,7 @@ function item(p) {
   if (p.de) tg.append(el('span', 'pj de', quem(p.de)));
   if (p.s === 'run' && p.m >= DIA) tg.append(el('span', 'stuck', 'Parado ' + ha(p.m)));
   if (painelOn && p.s === 'queue') { const pos = fila(V().filter(x => x.s === 'queue')).findIndex(x => x.k === p.k) + 1; if (pos) tg.prepend(el('span', 'pos', pos + 'º na fila')); }
-  b.append(t, el('span', 'n', ha(p.m))); if (painelOn) b.append(tg); b.append(el('span', 'u', p.q || p.l[0]?.[1] || '')); w.append(b);
+  const curto = painelOn && p.s === 'done' && !ab; w.classList.toggle('curto', curto); b.append(t, el('span', 'n', ha(p.m))); if (painelOn && !curto) b.append(tg); if (!curto) b.append(el('span', 'u', p.q || p.l[0]?.[1] || '')); w.append(b);
   if (painelOn && p.s === 'queue' && !ab && fila(V().filter(x => x.s === 'queue'))[0]?.k !== p.k) w.append(btn('lk fp', 'Fazer primeiro', () => agir(p, { tipo: 'primeiro' }, 'Agora é o primeiro da fila.')));
   if (!ab) return w;
   const d = el('div', 'open');
@@ -139,7 +139,11 @@ function sec([k, t]) {
   if (k === 'queue') fila(v);
   if (k === 'done') v.sort((a, b) => a.m - b.m);
   const c = el('section', k + (k === 'wait' && v.length ? ' hot' : '')), b = el('div', 'panel'); c.id = 's-' + k; c.append(el('h2', '', t));
-  if (v.length) v.forEach(p => b.append(item(p))); else b.append(el('div', 'empty', 'Nada espera você agora.'));
+  if (v.length) {
+    const lim = painelOn && k === 'done' && !verHoje && v.length > 5 ? 5 : v.length;
+    v.slice(0, lim).forEach(p => b.append(item(p)));
+    if (painelOn && k === 'done' && v.length > 5) b.append(btn('lk mais-hoje', verHoje ? 'Mostrar só os 5 mais recentes' : `Ver os ${v.length} de hoje`, () => { verHoje = !verHoje; draw(); $('s-done')?.querySelector('.mais-hoje')?.focus({ preventScroll: true }); }));
+  } else b.append(el('div', 'empty', 'Nada espera você agora.'));
   c.append(b); return c;
 }
 
