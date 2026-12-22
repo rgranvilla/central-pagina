@@ -11,6 +11,13 @@ const KOKORO = 'onnx-community/Kokoro-82M-v1.0-ONNX';   // só o identificador q
 const KOKORO_DIR = AQUI + 'kokoro/';
 /* Estilo da voz da Satie, o único ponto de troca: 'mistura' (média de pf_dora e if_sara) ou 'dora' (só pf_dora). */
 const ESTILO = 'mistura';
+/* Estilos das vozes que usam a Kokoro: cada um é a média dos arquivos listados (voz/kokoro/voices/NOME.bin).
+   Poulenc e Debussy (escolha do Ricardo, 22/12): usam o mesmo modelo da Satie, só muda o estilo. */
+const MISTURAS = {
+  satie: ESTILO === 'dora' ? ['pf_dora'] : ['pf_dora', 'if_sara'],
+  poulenc: ['pm_alex', 'am_michael'],
+  debussy: ['pm_alex', 'em_alex'],
+};
 /* Modelo híbrido: ao trocar os pedaços, mude a versão (muda o nome dos arquivos e a chave do cache). sha256 da junção aa+ab: a45c2b5b653d... */
 const MODELO = { versao: 'a45c2b5b', partes: [['kokoro-hibrido-a45c2b5b.onnx.parte-aa', 94371840], ['kokoro-hibrido-a45c2b5b.onnx.parte-ab', 69037884]] };
 const CACHE_PREFIXO = 'central-voz-kokoro-', CACHE = CACHE_PREFIXO + MODELO.versao;
@@ -132,10 +139,13 @@ async function carregarKokoro(aoProgresso) {
   };
   const modelo = await T.StyleTextToSpeech2Model.from_pretrained(KOKORO, { dtype: 'fp32', device: 'webgpu', session_options: { logSeverityLevel: 3 } });
   const tok = await T.AutoTokenizer.from_pretrained(KOKORO);
-  const voz = async n => new Float32Array(await (await fetch(`${KOKORO_DIR}voices/${n}.bin`)).arrayBuffer());
-  const dora = await voz('pf_dora');
-  const estilo = ESTILO === 'dora' ? dora : (b => dora.map((v, i) => v * 0.5 + b[i] * 0.5))(await voz('if_sara'));
-  kokoro = { modelo, tok, Tensor: T.Tensor, estilo };
+  const bins = new Map();   // cada arquivo de estilo é baixado uma vez
+  const bin = n => (bins.get(n) ?? bins.set(n, fetch(`${KOKORO_DIR}voices/${n}.bin`).then(async r => { if (!r.ok) throw new Error(`${n}: ${r.status}`); return new Float32Array(await r.arrayBuffer()); })).get(n));
+  const misturar = async nomes => { const v = await Promise.all(nomes.map(bin)); return v[0].map((_, i) => v.reduce((a, x) => a + x[i], 0) / v.length); };
+  const estilos = {};
+  estilos.satie = await misturar(MISTURAS.satie);   // sem o estilo da Satie, a voz não carrega (como antes)
+  for (const [de, nomes] of Object.entries(MISTURAS)) if (de !== 'satie') { try { estilos[de] = await misturar(nomes); } catch (e) { console.warn('estilo de ' + de + ' não carregou:', e); } }   // sem ele, só essa sessão fica com a voz do Ravel
+  kokoro = { modelo, tok, Tensor: T.Tensor, estilos };
   estado.kokoro = 'pronto';
 }
 
@@ -174,8 +184,11 @@ async function frasePiper(texto) {
   return wav(r.output.data, cfg.audio.sample_rate);
 }
 
-async function fraseKokoro(texto) {
-  const { modelo, tok, Tensor, estilo } = kokoro;
+/* a sessão tem estilo próprio na Kokoro? (satie, poulenc, debussy) */
+export const temEstilo = de => !!kokoro?.estilos[de];
+
+async function fraseKokoro(texto, de) {
+  const { modelo, tok, Tensor } = kokoro, estilo = kokoro.estilos[de] ?? kokoro.estilos.satie;
   const ph = (await fonemas(texto, 'pt-br')).phonemes.flat().join('');
   const { input_ids } = tok(ph, { truncation: true });
   const d = 256 * Math.min(Math.max(input_ids.dims.at(-1) - 2, 0), 509);   // a fatia do estilo depende do número de tokens
@@ -183,8 +196,8 @@ async function fraseKokoro(texto) {
   return wav(waveform.data, 24000);
 }
 
-/* gera frase a frase: cada next() devolve o WAV (Blob) da frase seguinte. voz: 'piper' ou 'kokoro' */
-export async function* falar(voz, texto) {
+/* gera frase a frase: cada next() devolve o WAV (Blob) da frase seguinte. voz: 'piper' ou 'kokoro'; de: quem fala (escolhe o estilo da Kokoro) */
+export async function* falar(voz, texto, de = 'satie') {
   if (estado[voz] !== 'pronto') throw new Error('voz não carregada: ' + voz);
-  for (const f of frases(texto)) yield await (voz === 'kokoro' ? fraseKokoro(f) : frasePiper(f));
+  for (const f of frases(texto)) yield await (voz === 'kokoro' ? fraseKokoro(f, de) : frasePiper(f));
 }

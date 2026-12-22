@@ -443,7 +443,7 @@ function conversa() {
 const quem = de => de ? de[0].toUpperCase() + de.slice(1) : 'A IA';
 const VER = new URL(document.currentScript.src).search;   // ?v= desta página, para o motor não misturar versões
 const Voz = (() => {
-  /* Caminho novo: a voz é gerada aqui no navegador (voz/motor.js: Ravel com a voz Cadu, Satie com a Sara), frase a frase.
+  /* Caminho novo: a voz é gerada aqui no navegador (voz/motor.js: Ravel com a voz Cadu; Satie, Poulenc e Debussy na Kokoro, cada um com o seu estilo), frase a frase.
      Os modelos só baixam depois que a pessoa liga a voz. Caminho de sempre, que fica de reserva: o áudio é gerado no Mac
      (voz.py) e fica em audio/PROJETO/; a página toca o arquivo, e o que ainda não tem áudio espera até 3 minutos.
      Se a geração não está pronta, não existe neste aparelho ou falha, a página volta sozinha ao arquivo. */
@@ -462,8 +462,8 @@ const Voz = (() => {
   /* qual voz gera este texto agora: 'piper', 'kokoro' ou null (null = usa o arquivo gravado no Mac) */
   function rota(de) {
     if (!motor || !de) return null;
-    const e = motor.estado; let v = de === 'satie' ? 'kokoro' : 'piper';
-    if (v === 'kokoro' && e.kokoro === 'semwebgpu') v = 'piper';   // sem WebGPU, a Satie fala com a voz do Ravel
+    const e = motor.estado; let v = ['satie', 'poulenc', 'debussy'].includes(de) ? 'kokoro' : 'piper';   // as três usam o mesmo modelo, cada uma com o seu estilo
+    if (v === 'kokoro' && (e.kokoro === 'semwebgpu' || (e.kokoro === 'pronto' && !motor.temEstilo(de)))) v = 'piper';   // sem WebGPU (ou sem o estilo dela), fala com a voz do Ravel
     return e[v] === 'pronto' && !ruins.has(v) ? v : null;
   }
   let soltar = null;   // desligar a voz solta a fala em curso
@@ -475,7 +475,7 @@ const Voz = (() => {
   async function falarGerado(x, g) {
     let tocou = false;
     try {
-      const it = motor.falar(x.voz, x.texto); let p = it.next();
+      const it = motor.falar(x.voz, x.texto, x.de); let p = it.next();
       for (;;) {
         let r;
         try { r = await p; } catch (e) { ruins.add(x.voz); console.warn('voz gerada falhou, volta ao áudio gravado:', e); throw Object.assign(e, { geracao: true }); }
@@ -540,7 +540,7 @@ const Voz = (() => {
   function botao() {
     const b = $('voz'); b.hidden = false;
     b.textContent = on ? 'Voz ligada' + progresso : 'Ligar a voz'; b.setAttribute('aria-pressed', on);
-    b.title = on ? 'Fala em voz alta cada mensagem do Ravel e da Satie e cada pergunta nova. Clique para desligar.' : 'Fala em voz alta cada mensagem do Ravel (voz Cadu) e da Satie (voz Sara). Vale enquanto a página estiver aberta. Na primeira vez baixa os modelos de voz.';
+    b.title = on ? 'Fala em voz alta cada mensagem do Ravel e da Satie e cada pergunta nova. Clique para desligar.' : 'Fala em voz alta cada mensagem das sessões (Ravel, Satie, Poulenc e Debussy têm vozes próprias). Vale enquanto a página estiver aberta. Na primeira vez baixa os modelos de voz.';
   }
   /* depois de ligar: carrega o motor e as vozes, uma de cada vez; a Satie só se o aparelho tem WebGPU */
   async function prepararGeracao(g) {
