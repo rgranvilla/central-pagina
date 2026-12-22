@@ -3,8 +3,8 @@
 #   ./publicar.sh "mensagem do commit"
 set -e
 cd "$(dirname "$0")"
-for f in dados app cerebro; do node --check $f.js; done
-v=$(cat dados.js app.js cerebro.js estilo.css | shasum | cut -c1-10)
+for f in dados app cerebro; do node --check $f.js; done; node --check --input-type=module < voz/motor.js
+v=$(cat dados.js app.js cerebro.js estilo.css voz/motor.js | shasum | cut -c1-10)
 perl -pi -e "s/\\b(dados\\.js|app\\.js|cerebro\\.js|estilo\\.css)(\\?v=\\w+)?\"/\$1?v=$v\"/g" index.html
 git add -A
 git commit -qm "$1

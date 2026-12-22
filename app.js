@@ -441,6 +441,7 @@ function conversa() {
 
 /* ---------- voz: lê em voz alta cada pergunta nova, com uma voz para cada sessão ---------- */
 const quem = de => de ? de[0].toUpperCase() + de.slice(1) : 'A IA';
+const VER = new URL(document.currentScript.src).search;   // ?v= desta página, para o motor não misturar versões
 const Voz = (() => {
   /* Caminho novo: a voz é gerada aqui no navegador (voz/motor.js: Ravel com a voz Cadu, Satie com a Sara), frase a frase.
      Os modelos só baixam depois que a pessoa liga a voz. Caminho de sempre, que fica de reserva: o áudio é gerado no Mac
@@ -544,7 +545,7 @@ const Voz = (() => {
   /* depois de ligar: carrega o motor e as vozes, uma de cada vez; a Satie só se o aparelho tem WebGPU */
   async function prepararGeracao(g) {
     if (semGeracao()) return;
-    try { motor ??= await import('./voz/motor.js'); } catch (e) { console.warn('voz gerada indisponível:', e); return; }
+    try { motor ??= await import('./voz/motor.js' + VER); } catch (e) { console.warn('voz gerada indisponível:', e); return; }
     for (const [voz, nome] of [['piper', 'voz do Ravel'], ['kokoro', 'voz da Satie']]) {
       if (g !== geracao) return;
       try {

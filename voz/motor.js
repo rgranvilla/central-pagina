@@ -16,7 +16,7 @@ let conversor, saida = null, fila = Promise.resolve();
 async function criarConversor() {
   const { createPiperPhonemize } = await import('./fonemas.js');
   return createPiperPhonemize({
-    print: l => saida?.ok(JSON.parse(l)), printErr: l => saida?.erro(new Error(l)),
+    print: l => { try { const r = JSON.parse(l); if (r.phoneme_ids || r.phonemes) saida?.ok(r); } catch { /* linha que não é JSON: ignora */ } }, printErr: l => console.debug('espeak:', l),   // o que o espeak escreve em stderr é aviso, não erro
     locateFile: l => l.endsWith('.wasm') ? AQUI + 'piper_phonemize.wasm' : l.endsWith('.data') ? AQUI + 'piper_phonemize.data' : l,
   });
 }
@@ -27,6 +27,7 @@ function fonemas(texto, voz) {   // devolve o JSON que o espeak imprime: { phone
     return new Promise((ok, erro) => {
       saida = { ok, erro };
       try { m.callMain(['-l', voz, '--input', JSON.stringify([{ text: texto }]), '--espeak_data', '/espeak-ng-data']); } catch (e) { erro(e); }
+      erro(new Error('espeak: sem fonemas na saída'));   // callMain é síncrono: se chegou aqui sem resolver, não houve saída (no-op se já resolveu)
     });
   });
   fila = r.catch(() => {});
