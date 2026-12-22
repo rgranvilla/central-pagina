@@ -8,11 +8,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com https://central.devtrails.com.br; media-src blob: data:; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <title>Central</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&family=JetBrains+Mono:wght@400&display=swap">
-<link rel="stylesheet" href="estilo.css?v=efb1515405">
+<link rel="stylesheet" href="estilo.css?v=1bbd41ca9d">
 </head>
 <body>
 <div id="faixa" class="faixa" role="status" hidden></div>
 <main>
+  <button type="button" id="aba-painel" class="aba-painel" aria-controls="painel" aria-expanded="false" hidden><span class="aba-seta" aria-hidden="true"></span><span class="aba-n" id="aba-n"></span><span class="aba-t">Painel</span></button>
   <aside id="painel" class="painel" aria-label="Painel" hidden></aside>
   <div class="corpo">
   <header>
@@ -62,8 +63,8 @@
 <section id="conversa" class="conversa" aria-label="Conversa" hidden></section>
 <button class="btn go fab" id="fab" hidden>Pedir</button>
 <div class="toast" id="toast" hidden><span id="msg" role="status"></span><button id="undo">Desfazer</button></div>
-<script src="dados.js?v=efb1515405"></script>
-<script src="app.js?v=efb1515405"></script>
-<script src="cerebro.js?v=efb1515405"></script>
+<script src="dados.js?v=1bbd41ca9d"></script>
+<script src="app.js?v=1bbd41ca9d"></script>
+<script src="cerebro.js?v=1bbd41ca9d"></script>
 </body>
 </html>
