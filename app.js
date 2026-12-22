@@ -155,9 +155,10 @@ function frentes() {
   h.append(el('b', '', 'Frentes'), el('span', 'n', `${on.length} ativa${on.length === 1 ? '' : 's'}`));
   if (!verF) {
     on.forEach(f => { const s = situacao(f), x = el('span', 'ch'), i = el('i', 'fd'); i.style.setProperty('--c', f.cor); x.append(i, f.id === GERAL && cur === 'all' && J.length > 1 ? `${f.nome} · ${nome(f.j)}` : f.nome); if (s.w) { const e = el('em', '', s.w); e.setAttribute('aria-label', `${s.w} esperando você`); x.append(e); } r.append(x); });
-    if (on.length) h.append(r);
+    if (on.length && !painelOn) h.append(r);
   }
   p.append(h);
+  if (painelOn && !verF && on.length) { const l = el('div', 'p-fl'); on.forEach(f => l.append(linhaFrente(f))); p.append(l); }
   if (verF) {
     /* abas: Em desenvolvimento (habilitadas e desabilitadas) e Concluídas */
     const abas = [['dev', `Em desenvolvimento (${on.length + off.length})`], ['fim', `Concluídas (${feitas.length})`]], tl = el('div', 'abas'), pn = el('div', 'aba');
@@ -175,11 +176,18 @@ function frentes() {
     p.append(tl, pn);
   }
   c.replaceChildren(p);
-  if (fr) { const x = el('p', 'so', `Mostrando só: ${F.find(f => f.k === fr)?.nome || ''}`); x.append(btn('lk', 'Ver todas', () => setF(null))); c.append(x); }
+  if (fr) { const x = el('p', 'so', `Mostrando só: ${F.find(f => f.k === fr)?.nome || ''}`); x.append(btn('lk', painelOn ? 'Mostrar todas' : 'Ver todas', () => setF(null))); c.append(x); }
 }
 function marcar(f, tipo, sim, aviso) {
   Dados.marcar(`${tipo}:${f.k}`, sim); if (tipo === 'fora' && sim && fr === f.k) fr = null;
   montar(); if (!V().some(p => p.k === open)) open = primeiroQueEspera(); draw(); $(`${tipo}-${f.k}`)?.focus(); dizer(aviso);
+}
+function linhaFrente(f) {
+  const s = situacao(f), x = btn('p-f', '', () => setF(fr === f.k ? null : f.k)), t = el('b'), i = el('i', 'fd');
+  x.id = 'f-' + f.k; i.style.setProperty('--c', f.cor); x.setAttribute('aria-pressed', fr === f.k); t.append(i, f.nome);
+  if (f.id === GERAL && cur === 'all' && J.length > 1) t.append(el('span', 'pj', nome(f.j)));
+  if (s.w) { const e = el('em', '', s.w); e.setAttribute('aria-label', `${s.w} esperando você`); t.append(e); }
+  x.append(t, el('small', '', s.texto)); return x;
 }
 function cartao(f) {
   const s = situacao(f), d = el('div', 'fc' + (f.off ? ' off' : '') + (f.estrela ? ' pri' : '')), x = btn('fr', '', () => setF(fr === f.k ? null : f.k)), t = el('b'), i = el('i', 'fd');
@@ -249,7 +257,9 @@ function ambientes() {
   const v = painel('ambientes'), c = $('env'); c.hidden = !v; if (!v) return;
   const r = el('div', 'eb'); r.setAttribute('role', 'group'); r.setAttribute('aria-label', 'Ambientes de ' + nome(v.j));
   v.lista.forEach((a, i) => { const b = btn({ ok: 'ok', atencao: 'at', parado: 'bad' }[a.s] || 'at', '', () => { envOpen = envOpen === i ? null : i; ambientes(); $('env').querySelectorAll('.eb button')[i].focus(); }); b.setAttribute('aria-expanded', envOpen === i); b.append(el('i'), el('b', '', a.nome), el('span', '', a.palavra)); r.append(b); });
-  c.replaceChildren(r); const x = v.lista[envOpen]; if (!x) return;
+  c.replaceChildren(r);
+  const lig = painelOn && v.lista.find(a => a.pedido && a.s !== 'ok'); if (lig) { const y = P.some(p => p.t === lig.pedido && p.s !== 'done'), b = btn('btn p-lig', y ? 'Já pedido' : lig.pedido, () => criar(lig.pedido, v.j)); b.disabled = y; c.append(b); }
+  const x = v.lista[envOpen]; if (!x) return;
   const d = el('div', 'ed'), a = el('div'); a.append(el('code', '', x.detalhe), el('div', 'muted small', `${nome(v.j)}, atualizado ${ha(min(v.em))}`)); d.append(a);
   if (x.pedido) { const y = P.some(p => p.t === x.pedido && p.s !== 'done'), b = btn('btn', y ? 'Já pedido' : x.pedido, () => criar(x.pedido, v.j)); b.disabled = y; d.append(b); } c.append(d);
 }
@@ -724,7 +734,24 @@ async function voltou() {
   $('msg').textContent = 'Conexão de volta.' + (ent ? ` ${plural(ent, 'envio guardado foi entregue', 'envios guardados foram entregues')}.` : '');
   clearTimeout(timer); timer = setTimeout(() => { $('toast').hidden = true; $('toast').classList.remove('ok'); }, 6000);
 }
-function mostrar(dentro) { $('entrar').hidden = dentro; $('esqueleto').hidden = true; $('app').hidden = $('ask').hidden = $('fab').hidden = !dentro; }
+function mostrar(dentro) { $('entrar').hidden = dentro; $('esqueleto').hidden = true; $('app').hidden = $('ask').hidden = $('fab').hidden = !dentro; dentroAgora = dentro; acomodar(); }
+/* painel da esquerda (a partir de 1100 px): os mesmos blocos, com os mesmos ids, são levados para dentro dele; abaixo disso voltam ao lugar */
+const larga = matchMedia('(min-width:1100px)'); let painelOn = false, dentroAgora = false; const lugares = [];
+function acomodar() {
+  const p = $('painel'), quer = larga.matches && dentroAgora; p.hidden = !quer;
+  if (quer === painelOn) return; painelOn = quer;
+  if (quer) {
+    p.replaceChildren(painelNav(), ...['tiles', 'env', 'frentes', 'voz-bloco', 'rodape', 'servidor'].flatMap(id => id === 'voz-bloco' ? [vozBloco()] : [levar(id)]));
+  } else { while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } const v = [$('voz'), $('voz-prog')]; $('voz-bloco')?.remove(); $('estado').parentNode.append(...v); p.replaceChildren(); }
+}
+function levar(id) { const n = $(id), m = document.createComment(id); n.replaceWith(m); lugares.push([n, m]); return n; }
+function vozBloco() { const d = el('div', 'p-voz'); d.id = 'voz-bloco'; d.append($('voz'), $('voz-prog')); return d; }
+function painelNav() {
+  const n = el('div', 'p-nav'); n.setAttribute('role', 'group'); n.setAttribute('aria-label', 'Seção');
+  const m = btn('', 'Mesa', () => { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); }), q = btn('', 'Pesquisas', () => { const e = $('s-pesq'); if (e && !e.hidden) ir(e); });
+  m.setAttribute('aria-pressed', true); q.setAttribute('aria-pressed', false); n.append(m, q); return n;
+}
+larga.addEventListener('change', () => { acomodar(); if (D && dentroAgora) draw(); });
 let lendo = false;
 const esperaDepoisDeFalha = n => n <= ESPERAS.length ? ESPERAS[n - 1] : ESPERA_FIM;   // 5 s, 20 s, 1 min, depois a cada 2 min
 async function ler(forcar) {
