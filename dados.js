@@ -3,7 +3,8 @@
    as sessões gravam em estado/, painel/, pesquisas/ e lidas/. frentes/ é dos dois: a página só muda o `fim` (concluir e
    reabrir), sempre com o sha lido na hora, e repete se outra gravação passar na frente. */
 const Dados = (() => {
-  const DONO = location.hostname.split('.')[0], REPO = 'central', RAMO = 'dados';
+  // No GitHub Pages o dono do repositório é o primeiro nome do endereço; em outro endereço (o servidor próprio) é fixo.
+  const DONO = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'rgranvilla', REPO = 'central', RAMO = 'dados';
   const CHAVE = 'central.chave', SAIDA = 'central.saida', VISTA = 'central.vista', DESFAZER = 10000;
   const API = 'https://api.github.com';
 
