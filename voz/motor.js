@@ -1,0 +1,148 @@
+/* Voz gerada no navegador. Só é carregado depois que a pessoa liga a voz (nunca no carregamento da página).
+   Ravel: Piper pt_BR-cadu-medium (onnxruntime-web, wasm).  Satie: Kokoro-82M (transformers.js, WebGPU, fp16),
+   estilo = média de pf_dora e if_sara.  Fonemas: espeak-ng em wasm (piper_phonemize), servindo às duas.
+   Tudo daqui é servido pelo próprio site, menos o modelo da Kokoro, que vem do Hugging Face e fica no cache do navegador.
+   Versões: onnxruntime-web 1.22.0, @huggingface/transformers 3.5.1 (importações trocadas por ./ort.webgpu.min.mjs),
+   piper_phonemize de @diffusionstudio/piper-wasm 1.0.0 (embrulho de @diffusionstudio/vits-web 1.0.3 em fonemas.js). */
+const AQUI = new URL('.', import.meta.url).href;
+const KOKORO = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+
+/* estado de cada voz: nada | carregando | pronto | semwebgpu (só a Satie) | falhou */
+export const estado = { piper: 'nada', kokoro: 'nada' };
+let ort, piper, kokoro;
+
+/* ---------- fonemas: um conversor só, criado uma vez ---------- */
+let conversor, saida = null, fila = Promise.resolve();
+async function criarConversor() {
+  const { createPiperPhonemize } = await import('./fonemas.js');
+  return createPiperPhonemize({
+    print: l => saida?.ok(JSON.parse(l)), printErr: l => saida?.erro(new Error(l)),
+    locateFile: l => l.endsWith('.wasm') ? AQUI + 'piper_phonemize.wasm' : l.endsWith('.data') ? AQUI + 'piper_phonemize.data' : l,
+  });
+}
+function fonemas(texto, voz) {   // devolve o JSON que o espeak imprime: { phoneme_ids, phonemes }
+  const r = fila.then(async () => {
+    conversor ??= criarConversor();
+    const m = await conversor;
+    return new Promise((ok, erro) => {
+      saida = { ok, erro };
+      try { m.callMain(['-l', voz, '--input', JSON.stringify([{ text: texto }]), '--espeak_data', '/espeak-ng-data']); } catch (e) { erro(e); }
+    });
+  });
+  fila = r.catch(() => {});
+  return r;
+}
+
+/* ---------- download com progresso ---------- */
+async function baixar(url, aoProgresso) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const total = +r.headers.get('content-length') || 0, partes = []; let lido = 0;
+  const leitor = r.body.getReader();
+  for (;;) {
+    const { done, value } = await leitor.read(); if (done) break;
+    partes.push(value); lido += value.length; if (total) aoProgresso?.(lido / total);
+  }
+  const b = new Uint8Array(lido); let o = 0; for (const p of partes) { b.set(p, o); o += p.length; }
+  return b;
+}
+
+async function ortPronto() {
+  if (!ort) {
+    ort = await import('./ort.webgpu.min.mjs');
+    ort.env.wasm.wasmPaths = AQUI;
+    ort.env.logLevel = 'error';
+  }
+  return ort;
+}
+
+/* ---------- carregar (chame depois que a pessoa ligar o som) ---------- */
+export async function carregar(voz, aoProgresso) {
+  if (estado[voz] === 'pronto' || estado[voz] === 'carregando') return;
+  estado[voz] = 'carregando';
+  try {
+    if (voz === 'piper') await carregarPiper(aoProgresso);
+    else await carregarKokoro(aoProgresso);
+  } catch (e) { if (estado[voz] !== 'semwebgpu') estado[voz] = 'falhou'; throw e; }
+}
+
+async function carregarPiper(aoProgresso) {
+  const o = await ortPronto();
+  const cfg = await (await fetch(AQUI + 'pt_BR-cadu-medium.onnx.json')).json();
+  const modelo = await baixar(AQUI + 'pt_BR-cadu-medium.onnx', aoProgresso);
+  const sessao = await o.InferenceSession.create(modelo, { executionProviders: ['wasm'] });
+  await fonemas('teste', cfg.espeak.voice);   // aquece o conversor
+  piper = { sessao, cfg, o };
+  estado.piper = 'pronto';
+}
+
+async function carregarKokoro(aoProgresso) {
+  const gpu = globalThis.navigator?.gpu && await navigator.gpu.requestAdapter().catch(() => null);
+  if (!gpu || !gpu.features.has('shader-f16')) { estado.kokoro = 'semwebgpu'; return; }
+  await ortPronto();
+  const T = await import('./transformers.web.min.js');
+  T.env.allowLocalModels = false;
+  T.env.backends.onnx.wasm.wasmPaths = AQUI;
+  const arquivos = {};
+  const progress_callback = p => {
+    if (p.status !== 'progress' || !p.total) return;
+    arquivos[p.file] = [p.loaded, p.total];
+    const v = Object.values(arquivos); aoProgresso?.(v.reduce((a, x) => a + x[0], 0) / v.reduce((a, x) => a + x[1], 0));
+  };
+  const modelo = await T.StyleTextToSpeech2Model.from_pretrained(KOKORO, { dtype: 'fp16', device: 'webgpu', progress_callback, session_options: { logSeverityLevel: 3 } });
+  const tok = await T.AutoTokenizer.from_pretrained(KOKORO);
+  const voz = async n => new Float32Array(await (await fetch(`https://huggingface.co/${KOKORO}/resolve/main/voices/${n}.bin`)).arrayBuffer());
+  const [a, b] = await Promise.all([voz('pf_dora'), voz('if_sara')]);
+  kokoro = { modelo, tok, Tensor: T.Tensor, estilo: a.map((v, i) => v * 0.5 + b[i] * 0.5) };
+  estado.kokoro = 'pronto';
+}
+
+/* ---------- síntese ---------- */
+/* frases curtas: a primeira sai logo e as outras são geradas enquanto ela toca; pedaço longo é partido (a Kokoro corta em 509 tokens) */
+export function frases(texto) {
+  const f = [];
+  for (const s of String(texto).split(/(?<=[.!?…])\s+|\n+/).map(x => x.trim()).filter(Boolean)) {
+    if (s.length <= 240) { f.push(s); continue; }
+    let atual = '';
+    for (const p of s.split(/(?<=[,;:])\s+/)) {
+      if (atual && (atual + ' ' + p).length > 240) { f.push(atual); atual = p; } else atual = atual ? atual + ' ' + p : p;
+    }
+    if (atual) f.push(atual);
+  }
+  return f;
+}
+
+function wav(f32, sr) {   // mono, 16 bits, pico em 0,9 (como o voz.py)
+  const n = f32.length, b = new DataView(new ArrayBuffer(44 + n * 2)), w = (o, x) => [...x].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, sr, true); b.setUint32(28, sr * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
+  let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(f32[i])); m ||= 1;
+  for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, f32[i] / m * 0.9 * 32767, true);
+  return new Blob([b], { type: 'audio/wav' });
+}
+
+async function frasePiper(texto) {
+  const { sessao, cfg, o } = piper;
+  const ids = (await fonemas(texto, cfg.espeak.voice)).phoneme_ids;
+  const r = await sessao.run({
+    input: new o.Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
+    input_lengths: new o.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
+    scales: new o.Tensor('float32', Float32Array.from([cfg.inference.noise_scale, cfg.inference.length_scale, cfg.inference.noise_w]), [3]),
+  });
+  return wav(r.output.data, cfg.audio.sample_rate);
+}
+
+async function fraseKokoro(texto) {
+  const { modelo, tok, Tensor, estilo } = kokoro;
+  const ph = (await fonemas(texto, 'pt-br')).phonemes.flat().join('');
+  const { input_ids } = tok(ph, { truncation: true });
+  const d = 256 * Math.min(Math.max(input_ids.dims.at(-1) - 2, 0), 509);   // a fatia do estilo depende do número de tokens
+  const { waveform } = await modelo({ input_ids, style: new Tensor('float32', estilo.slice(d, d + 256), [1, 256]), speed: new Tensor('float32', [1], [1]) });
+  return wav(waveform.data, 24000);
+}
+
+/* gera frase a frase: cada next() devolve o WAV (Blob) da frase seguinte. voz: 'piper' ou 'kokoro' */
+export async function* falar(voz, texto) {
+  if (estado[voz] !== 'pronto') throw new Error('voz não carregada: ' + voz);
+  for (const f of frases(texto)) yield await (voz === 'kokoro' ? fraseKokoro(f) : frasePiper(f));
+}
