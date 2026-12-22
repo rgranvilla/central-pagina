@@ -6,6 +6,7 @@ const DIA = 1440, ha = m => m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < DIA 
 const min = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)) || 0;
 const hoje = iso => new Date(iso).toDateString() === new Date().toDateString();
 const G = [['wait', 'Esperando você', 'Esperando'], ['run', 'Em andamento', 'Fazendo'], ['queue', 'Na fila', 'Na fila'], ['done', 'Concluídos hoje', 'Feitos']];
+const larga = matchMedia('(min-width:1280px)'); let painelOn = false, dentroAgora = false; const lugares = [];
 const GERAL = 'geral';                // a frente de quem não tem outra
 const COR = i => `var(--f${i % 5 + 1})`;
 let D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true, abaF = 'dev', fim = null;   // fim: {k, feito, ficou} do formulário de concluir aberto
@@ -279,7 +280,7 @@ function consumo() {
 function indicadores() {
   const by = k => V().filter(p => p.s === k), w = by('wait'), r = by('run'), q = fila(by('queue')), st = r.filter(p => p.m >= DIA).length, u = painel('consumo'), z = u && u.dias.at(-1);
   const sub = { wait: w.length ? 'Mais antigo: ' + ha(Math.max(...w.map(p => p.m))) : 'Tudo respondido', run: st ? st + (st > 1 ? ' parados' : ' parado') : r.length ? 'Tudo andando' : 'Nada em curso', queue: q.length ? 'Próximo: ' + q[0].t : 'Fila vazia', done: by('done').length ? 'Último: ' + ha(Math.min(...by('done').map(p => p.m))) : 'Nenhum ainda' };
-  const mk = (k, t, s, n, x, f) => { const b = btn('tile ' + k, '', f), l = el('span'); l.append(el('span', 'long', t), el('span', 'short', s)); b.setAttribute('aria-label', `${t}: ${n}. ${x}`); b.append(l, el('strong', '', n), el('small', '', x)); return b; };
+  const mk = (k, t, s, n, x, f) => { const b = btn('tile ' + k, '', f), l = el('span'); l.append(el('span', 'long', t), el('span', 'short', s)); b.setAttribute('aria-label', `${t}: ${n}. ${x}`); const sm = el('small', k === 'run' && st ? 'warn' : '', x); sm.title = x; b.append(l, el('strong', '', n), sm); return b; };
   const c = mk('use', 'Consumo do dia', 'Tokens', z ? mi(T(z)) : '–', u ? 'Ver como reduzir' : 'Sem medição', () => { useOpen = !useOpen; consumo(); indicadores(); $('tiles').lastChild.focus(); }); c.setAttribute('aria-expanded', useOpen);
   $('tiles').replaceChildren(...G.map(([k, t, s]) => mk(k, t, s, by(k).length, sub[k], () => { const e = $('s-' + k); if (e) ir(e); })), c);
 }
@@ -596,7 +597,7 @@ const Voz = (() => {
   }
   function botao() {
     const b = $('voz'); b.hidden = false;
-    b.textContent = on ? 'Voz ligada' : 'Ligar a voz'; b.setAttribute('aria-pressed', on); blocoVoz();
+    b.textContent = textoVoz(on); b.setAttribute('aria-pressed', on); blocoVoz();
     b.title = on ? 'Fala em voz alta cada mensagem do Ravel e da Satie e cada pergunta nova. Clique para desligar.' : 'Fala em voz alta cada mensagem das sessões (Ravel, Satie, Poulenc e Debussy têm vozes próprias). Vale enquanto a página estiver aberta. Na primeira vez baixa os modelos de voz.';
   }
   /* progresso do download dos modelos: só aparece enquanto baixa (primeira vez neste aparelho) ou prepara a primeira frase */
@@ -735,17 +736,19 @@ async function voltou() {
   clearTimeout(timer); timer = setTimeout(() => { $('toast').hidden = true; $('toast').classList.remove('ok'); }, 6000);
 }
 function mostrar(dentro) { $('entrar').hidden = dentro; $('esqueleto').hidden = true; $('app').hidden = $('ask').hidden = $('fab').hidden = !dentro; dentroAgora = dentro; acomodar(); }
-/* painel da esquerda (a partir de 1100 px): os mesmos blocos, com os mesmos ids, são levados para dentro dele; abaixo disso voltam ao lugar */
-const larga = matchMedia('(min-width:1100px)'); let painelOn = false, dentroAgora = false; const lugares = [];
+/* painel da esquerda (a partir de 1280 px): os mesmos blocos, com os mesmos ids, são levados para dentro dele; abaixo disso voltam ao lugar */
 function acomodar() {
   const p = $('painel'), quer = larga.matches && dentroAgora; p.hidden = !quer;
   if (quer === painelOn) return; painelOn = quer;
   if (quer) {
     p.replaceChildren(painelNav(), ...['tiles', 'env', 'frentes', 'voz-bloco', 'rodape', 'servidor'].flatMap(id => id === 'voz-bloco' ? [vozBloco()] : [levar(id)]));
   } else { while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } const v = [$('voz'), $('voz-prog')]; $('voz-bloco')?.remove(); $('estado').parentNode.append(...v); p.replaceChildren(); }
+  if (!$('voz').hidden) vozRetexto();
 }
 function levar(id) { const n = $(id), m = document.createComment(id); n.replaceWith(m); lugares.push([n, m]); return n; }
-function vozBloco() { const d = el('div', 'p-voz'); d.id = 'voz-bloco'; d.append($('voz'), $('voz-prog')); return d; }
+function textoVoz(on) { return painelOn ? (on ? 'ligada' : 'desligada') : on ? 'Voz ligada' : 'Ligar a voz'; }
+function vozBloco() { const d = el('div', 'p-voz'), l = el('div', 'p-voz-l'); d.id = 'voz-bloco'; l.append(el('span', '', 'Voz'), $('voz')); d.append(l, $('voz-prog')); return d; }
+function vozRetexto() { const b = $('voz'); b.textContent = textoVoz(b.getAttribute('aria-pressed') === 'true'); b.title = painelOn ? 'Voz: ' + b.textContent + '. Toque para ' + (b.getAttribute('aria-pressed') === 'true' ? 'desligar' : 'ligar') + '.' : ''; }
 function painelNav() {
   const n = el('div', 'p-nav'); n.setAttribute('role', 'group'); n.setAttribute('aria-label', 'Seção');
   const m = btn('', 'Mesa', () => { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); }), q = btn('', 'Pesquisas', () => { const e = $('s-pesq'); if (e && !e.hidden) ir(e); });
