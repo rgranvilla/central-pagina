@@ -400,7 +400,7 @@ function conversa() {
   v.forEach(m => {
     const eu = m.de === 'ricardo', x = el('div', 'cv-m' + (eu ? ' eu' : '') + (m.pend ? ' pend' : '')), h = el('div', 'cv-h');
     const alvo = m.para === 'todos' ? 'todos' : m.para === 'ricardo' ? 'você' : quem(m.para);
-    h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend ? (m.recusado ? 'o servidor recusou; não será reenviado' : m.falhou ? 'não foi, tentando de novo' : 'enviando') : ha(min(m.em))}`));
+    h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend ? (m.recusado ? 'o servidor recusou; não será reenviado' : m.falhou && Dados.servidor.pausado() ? 'na fila até o limite diário zerar (meia-noite UTC)' : m.falhou ? 'não foi, tentando de novo' : 'enviando') : ha(min(m.em))}`));
     x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); x.append(h); if (m.texto) x.append(el('p', '', m.texto)); if (m.anexos?.length) x.append(anexosDe(m)); lista.append(x);
   });
   const g = el('form', 'cv-f'), tx = el('textarea'), bs = el('div', 'cv-bs'), pend = el('div', 'cv-pend'), arq = el('input');
