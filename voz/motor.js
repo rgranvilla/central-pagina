@@ -1,11 +1,19 @@
 /* Voz gerada no navegador. Só é carregado depois que a pessoa liga a voz (nunca no carregamento da página).
-   Ravel: Piper pt_BR-cadu-medium (onnxruntime-web, wasm).  Satie: Kokoro-82M (transformers.js, WebGPU, fp16),
-   estilo = média de pf_dora e if_sara.  Fonemas: espeak-ng em wasm (piper_phonemize), servindo às duas.
-   Tudo daqui é servido pelo próprio site, menos o modelo da Kokoro, que vem do Hugging Face e fica no cache do navegador.
+   Ravel: Piper pt_BR-cadu-medium (onnxruntime-web, wasm).  Satie: Kokoro-82M (transformers.js, WebGPU), modelo HÍBRIDO
+   (pesos em 16 bits, contas em 32: o fp16 puro soava metálico), estilo configurável em ESTILO.
+   Fonemas: espeak-ng em wasm (piper_phonemize), servindo às duas.
+   Tudo daqui é servido pelo próprio site (voz/kokoro/: modelo em dois pedaços, tokenizador, config e estilos), nada do Hugging Face.
+   Os pedaços do modelo ficam no Cache Storage do navegador (chave com a versão), então só a primeira abertura baixa os 163 MB.
    Versões: onnxruntime-web 1.22.0, @huggingface/transformers 3.5.1 (importações trocadas por ./ort.webgpu.min.mjs),
    piper_phonemize de @diffusionstudio/piper-wasm 1.0.0 (embrulho de @diffusionstudio/vits-web 1.0.3 em fonemas.js). */
 const AQUI = new URL('.', import.meta.url).href;
-const KOKORO = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+const KOKORO = 'onnx-community/Kokoro-82M-v1.0-ONNX';   // só o identificador que a biblioteca usa; nada é pedido a esse endereço
+const KOKORO_DIR = AQUI + 'kokoro/';
+/* Estilo da voz da Satie, o único ponto de troca: 'mistura' (média de pf_dora e if_sara) ou 'dora' (só pf_dora). */
+const ESTILO = 'mistura';
+/* Modelo híbrido: ao trocar os pedaços, mude a versão (muda o nome dos arquivos e a chave do cache). sha256 da junção aa+ab: a45c2b5b653d... */
+const MODELO = { versao: 'a45c2b5b', partes: [['kokoro-hibrido-a45c2b5b.onnx.parte-aa', 94371840], ['kokoro-hibrido-a45c2b5b.onnx.parte-ab', 69037884]] };
+const CACHE_PREFIXO = 'central-voz-kokoro-', CACHE = CACHE_PREFIXO + MODELO.versao;
 
 /* estado de cada voz: nada | carregando | pronto | semwebgpu (só a Satie) | falhou */
 export const estado = { piper: 'nada', kokoro: 'nada' };
@@ -77,6 +85,32 @@ async function carregarPiper(aoProgresso) {
   estado.piper = 'pronto';
 }
 
+/* Os dois pedaços do modelo: do Cache Storage se já estão lá, senão da rede (e guarda). Progresso 0..1 somando os dois. Sem cota ou sem Cache Storage: baixa e segue, sem erro. */
+async function modeloHibrido(aoProgresso) {
+  const total = MODELO.partes.reduce((a, [, n]) => a + n, 0); let lido = 0;
+  const avisar = () => aoProgresso?.(Math.min(1, lido / total));
+  let cache = null;
+  try {
+    cache = await caches.open(CACHE);
+    for (const k of await caches.keys()) if (k.startsWith(CACHE_PREFIXO) && k !== CACHE) caches.delete(k);   // versões antigas
+    navigator.storage?.persist?.().catch(() => {});   // pede que o navegador não apague isto sozinho
+  } catch { cache = null; }
+  const parte = async ([nome, n]) => {
+    const url = KOKORO_DIR + nome;
+    try { const g = await cache?.match(url); if (g) { const b = await g.blob(); if (b.size === n) { lido += n; avisar(); return b; } await cache.delete(url); } } catch { /* cache ilegível: baixa */ }
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${url}: ${r.status}`);
+    const blocos = []; let tam = 0;
+    const leitor = r.body.getReader();
+    for (;;) { const { done, value } = await leitor.read(); if (done) break; blocos.push(value); tam += value.length; lido += value.length; avisar(); }
+    if (tam !== n) throw new Error(`${url}: ${tam} bytes, esperava ${n}`);
+    const b = new Blob(blocos);
+    try { await cache?.put(url, new Response(b)); } catch { try { await cache?.delete(url); } catch { /* sem cota: segue sem guardar */ } }
+    return b;
+  };
+  return new Blob(await Promise.all(MODELO.partes.map(parte)));
+}
+
 async function carregarKokoro(aoProgresso) {
   const gpu = globalThis.navigator?.gpu && await navigator.gpu.requestAdapter().catch(() => null);
   if (!gpu || !gpu.features.has('shader-f16')) { estado.kokoro = 'semwebgpu'; return; }
@@ -84,17 +118,24 @@ async function carregarKokoro(aoProgresso) {
   const T = await import('./transformers.web.min.js');
   T.env.allowLocalModels = false;
   T.env.backends.onnx.wasm.wasmPaths = AQUI;
-  const arquivos = {};
-  const progress_callback = p => {
-    if (p.status !== 'progress' || !p.total) return;
-    arquivos[p.file] = [p.loaded, p.total];
-    const v = Object.values(arquivos); aoProgresso?.(v.reduce((a, x) => a + x[0], 0) / v.reduce((a, x) => a + x[1], 0));
+  const modeloBlob = await modeloHibrido(aoProgresso);
+  /* a biblioteca pede cada arquivo ao "cache" dela: o modelo sai do blob juntado, o resto do próprio site */
+  T.env.useBrowserCache = false; T.env.useCustomCache = true;
+  T.env.customCache = {
+    put: async () => {},
+    match: async k => {
+      const u = String(k?.url ?? k), arq = (u.match(/\/(?:resolve\/[^/]+|models\/[^/]+\/[^/]+)\/(.+)$/) ?? [])[1] ?? u;   // a biblioteca pede pelo endereço do HF ou pelo caminho local
+      if (arq === 'onnx/model.onnx') return new Response(modeloBlob);
+      const r = await fetch(KOKORO_DIR + arq);
+      return r.ok ? r : undefined;
+    },
   };
-  const modelo = await T.StyleTextToSpeech2Model.from_pretrained(KOKORO, { dtype: 'fp16', device: 'webgpu', progress_callback, session_options: { logSeverityLevel: 3 } });
+  const modelo = await T.StyleTextToSpeech2Model.from_pretrained(KOKORO, { dtype: 'fp32', device: 'webgpu', session_options: { logSeverityLevel: 3 } });
   const tok = await T.AutoTokenizer.from_pretrained(KOKORO);
-  const voz = async n => new Float32Array(await (await fetch(`https://huggingface.co/${KOKORO}/resolve/main/voices/${n}.bin`)).arrayBuffer());
-  const [a, b] = await Promise.all([voz('pf_dora'), voz('if_sara')]);
-  kokoro = { modelo, tok, Tensor: T.Tensor, estilo: a.map((v, i) => v * 0.5 + b[i] * 0.5) };
+  const voz = async n => new Float32Array(await (await fetch(`${KOKORO_DIR}voices/${n}.bin`)).arrayBuffer());
+  const dora = await voz('pf_dora');
+  const estilo = ESTILO === 'dora' ? dora : (b => dora.map((v, i) => v * 0.5 + b[i] * 0.5))(await voz('if_sara'));
+  kokoro = { modelo, tok, Tensor: T.Tensor, estilo };
   estado.kokoro = 'pronto';
 }
 
