@@ -29,7 +29,7 @@ function montar() {
       }
       if (e.tipo === 'primeiro') p.prim = id;
       if (p.v.includes(id)) continue;                     // a sessão já tratou
-      p.rc = rc;
+      if (p.rc !== 'falha' || rc === 'falha') { p.rc = rc; p.rcId = rc === 'falha' ? id : null; }   // um envio que não saiu continua à vista, mesmo com outro depois dele
       if (e.tipo === 'detalhe') p.pediu = true;           // a pergunta continua aberta
       if (e.tipo === 'pedido') p.l = [[e.em, e.origem || 'Pedido recebido'], ...p.l];
       if (e.tipo === 'cancelar') p.s = 'off';
@@ -42,8 +42,12 @@ function montar() {
     return [...m.values()].map(p => ({ ...p, f: F.some(f => f.k === p.f) ? p.f : `${j}/${GERAL}`, l: p.l.slice(0, 3), m: min(p.l[0]?.[0] || p.criado) }))
       .filter(p => p.s !== 'off');
   });
+  const nova = new Map(P.map(p => [p.k, `${p.s}|${p.l.length}|${p.l[0]?.[0] || ''}|${p.rc || ''}`]));
+  if (assinAnt) for (const [k, v] of nova) if (assinAnt.get(k) !== v) mudados.add(k);   // cartão novo ou mudado: acende por 2 s
+  assinAnt = nova;
   Voz.novas();
 }
+let assinAnt = null; const mudados = new Set();
 const fila = v => v.sort((a, b) => a.prim < b.prim ? 1 : a.prim > b.prim ? -1 : b.m - a.m);
 const doDia = p => p.s !== 'done' || hoje(p.l[0]?.[0] || p.criado);
 const V = () => P.filter(p => (cur === 'all' || p.j === cur) && (fr ? p.f === fr : soltas(p)) && doDia(p));
@@ -55,7 +59,7 @@ const painel = q => { const j = cur === 'all' ? J.find(x => D.painel[x.id]?.[q])
 /* ---------- avisos e ações ---------- */
 const ir = e => e.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 function dizer(x, item) {
-  ultimo = item || null; $('toast').hidden = false; $('msg').textContent = x; $('undo').hidden = !item; clearTimeout(timer);
+  ultimo = item || null; $('toast').classList.remove('ok'); $('toast').hidden = false; $('msg').textContent = x; $('undo').hidden = !item; clearTimeout(timer);
   timer = setTimeout(() => { $('toast').hidden = true; ultimo = null; }, item ? 9800 : 4000);
 }
 $('undo').onclick = () => {
@@ -75,10 +79,10 @@ function criar(t, j, origem) {
 }
 
 /* ---------- pedido ---------- */
-const RC = { pend: 'Enviando em instantes', falha: 'Sem conexão: será enviada quando ela voltar', sent: 'Enviada, ainda não lida', read: 'Lida pela IA' };
+const RC = { pend: 'Enviando em instantes', falha: 'Guardada neste aparelho: sai quando a conexão voltar.', sent: 'Enviada, ainda não lida', read: 'Lida pela IA' };
 function item(p) {
   const w = el('div'), ab = open === p.k, b = btn('row', '', () => { open = ab ? null : p.k; draw(); $('b' + p.k).focus(); }), t = el('b'), f = F.find(x => x.k === p.f);
-  t.append(p.t); b.id = 'b' + p.k; b.setAttribute('aria-expanded', ab);
+  t.append(p.t); b.id = 'b' + p.k; b.setAttribute('aria-expanded', ab); if (mudados.has(p.k)) b.classList.add('acende');
   if (cur === 'all') t.append(el('span', 'pj', nome(p.j)));
   if (f) { const x = el('span', 'pj'), i = el('i', 'fd'); i.style.setProperty('--c', f.cor); x.append(i, f.nome); t.append(x); }
   if (p.de) t.append(el('span', 'pj de', quem(p.de)));
@@ -95,7 +99,11 @@ function item(p) {
   }
   if (p.o?.length) { const o = el('div', 'opts'); p.o.forEach(({ r, c }) => { const x = btn('btn', r, () => responder(p, r)); if (c) x.append(el('small', '', c)); o.append(x); }); d.append(o); }
   if (p.d) { const x = el('div', 'det'); x.append(el('b', '', 'Detalhes'), el('p', '', p.d)); d.append(x); }
-  if (p.rc) d.append(el('p', 'rc ' + p.rc, (p.pediu ? 'Pedido de detalhes: ' : '') + RC[p.rc]));
+  if (p.rc) {
+    const r = el('p', 'rc ' + p.rc, (p.pediu ? 'Pedido de detalhes: ' : '') + RC[p.rc]);
+    if (p.rc === 'falha' && p.rcId) r.append(btn('lk', 'Cancelar', () => cancelar(p.rcId)));
+    d.append(r);
+  }
   if (p.s !== 'done') {
     const g = el('form', 'rep'), i = el('textarea'), lb = el('label', '', p.o?.length ? 'Ou escreva outra resposta' : 'Escrever sobre este pedido');
     lb.htmlFor = i.id = 'r' + p.k; i.rows = 1; i.maxLength = 8000; i.value = draft[p.k] || ''; i.oninput = () => { draft[p.k] = i.value; };
@@ -301,6 +309,7 @@ function draw() {
   projetos(); frentes(); ambientes(); indicadores(); consumo(); pesquisas(); conversa();
   const A = el('div'), B = el('div');[[A, 0], [B, 1], [B, 2], [B, 3]].forEach(([c, i]) => { const s = sec(G[i]); if (s) c.append(s); });
   const L = $('lists'); L.className = B.children.length ? '' : 'one'; L.replaceChildren(A, ...(B.children.length ? [B] : []));
+  mudados.clear();
 }
 function redesenhar() {
   if (!D) return;
@@ -399,19 +408,20 @@ function conversa() {
   if (!v.length) lista.append(el('p', 'empty', 'Nenhuma mensagem ainda.'));
   v.forEach(m => {
     /* com o servidor ligado, a mensagem recusada ou esperando na fila ganha borda e uma linha de situação (texto na cor normal) */
-    const rec = !!m.recusado, fila = !rec && m.pend && m.falhou && Dados.servidor.ativo(), S = Dados.servidor;
+    const rec = !!m.recusado, fila = !rec && m.pend && m.falhou, S = Dados.servidor;
     const eu = m.de === 'ricardo', x = el('div', 'cv-m' + (eu ? ' eu' : '') + (rec ? ' rec' : fila ? ' fila' : m.pend ? ' pend' : '')), h = el('div', 'cv-h');
     const alvo = m.para === 'todos' ? 'todos' : m.para === 'ricardo' ? 'você' : quem(m.para);
     h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend && !fila && !rec ? (m.falhou ? 'não foi, tentando de novo' : 'enviando') : ha(min(m.em))}`));
     x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); if (rec || fila) x.style.setProperty('--c', rec ? 'var(--bad)' : 'var(--warn)');
     x.append(h); if (m.texto) x.append(el('p', '', m.texto)); if (m.anexos?.length) x.append(anexosDe(m));
     if (rec || fila) {
-      const s = el('div', 'cv-sit', rec ? m.motivo || 'O servidor recusou esta mensagem.' : S.pausado() ? `Na fila: segue às ${hh(S.pausaHora())}.` : 'Na fila: segue quando o servidor voltar.');
+      const s = el('div', 'cv-sit', rec ? m.motivo || 'O servidor recusou esta mensagem.' : S.ativo() && S.pausado() ? `Guardada: sai às ${hh(S.pausaHora())}.` : S.ativo() ? 'Guardada: sai quando o servidor voltar.' : 'Guardada neste aparelho: sai quando a conexão voltar.');
       if (rec && m.tecnico) s.title = m.tecnico; x.append(s);
+      if (fila) x.append(btn('lk', 'Cancelar', () => cancelar(m.id)));
     }
     if (rec) {
       const ac = el('div', 'cv-ac');
-      ac.append(btn('lk', 'Copiar o texto', () => { navigator.clipboard?.writeText(m.texto || '').then(() => dizer('Texto copiado.'), () => dizer('Não deu para copiar.')); }), btn('lk', 'Apagar', () => Dados.descartar(m.id)));
+      ac.append(btn('lk', 'Copiar o texto', () => { navigator.clipboard?.writeText(m.texto || '').then(() => dizer('Texto copiado.'), () => dizer('Não deu para copiar.')); }), btn('lk', 'Apagar', () => cancelar(m.id)));
       x.append(ac);
     }
     lista.append(x);
@@ -583,52 +593,114 @@ const Voz = (() => {
 })();
 
 /* ---------- entrar e manter em dia ---------- */
-/* Com o servidor ligado, o que ele está fazendo aparece numa faixa no topo (âmbar: a página resolve sozinha; vermelho: só você resolve).
-   A linha de estado fica só com a hora. Sem servidor configurado, nada daqui aparece. */
-let estadoTexto = '', estadoFalha = false, okAte = 0, ligandoDesde = 0;
+/* Duas fontes, dois estados, uma faixa no topo (âmbar: a página resolve sozinha; vermelho: só você resolve).
+   Regra: o que já foi lido nunca some; a página diz a hora do que mostra. Sem servidor configurado, só a parte do GitHub aparece. */
+const Fonte = { lidoEm: 0, falhas: 0, proxima: 0, limite: null, inicio: 0, tentando: false };   // leitura do GitHub; limite: {volta} quando o GitHub mandou parar
+const ESPERAS = [5000, 20000, 60000], ESPERA_FIM = 120000, LIMITE_SEM_HORA = 600000, LIGAR_ATE = 8000;
+let estadoTexto = '', estadoFalha = false, okAte = 0, ligandoDesde = 0, lendoVisivel = false, semVista = false, filaVista = new Set();
 const hh = ms => { const d = new Date(ms), m = d.getMinutes(); return d.getHours() + 'h' + (m ? String(m).padStart(2, '0') : ''); };   // hora local do navegador
-function faixaServidor() {
-  const S = Dados.servidor; if (!S.ativo()) return null;
-  const c = S.conexao(), rec = Dados.saida().find(i => i.recusado);
+const hm = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const faltam = ms => { const s = Math.max(1, Math.ceil(ms / 1000)); return s < 60 ? `${s} s` : `${Math.ceil(s / 60)} min`; };
+const rel = ms => { const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? 'agora há pouco' : m < 60 ? `há ${m} min` : `há ${Math.floor(m / 60)} h`; };
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+/* envios que não saíram por falta de conexão e esperam neste aparelho */
+const guardados = () => Dados.saida().filter(i => !i.foi && !i.recusado && (i.falhou || i.ate <= Date.now()));   // passou a janela de desfazer e ainda não saiu
+/* cancelar tira da fila sem contar como entregue */
+const cancelar = id => { filaVista.delete(id); Dados.descartar(id); };
+const recusados = () => Dados.saida().filter(i => i.recusado);
+/* o que a faixa diz agora; `queda` marca "sem conexão" (para o aviso de volta) */
+function faixaAtual() {
+  const S = Dados.servidor, c = S.ativo() ? S.conexao() : null, rec = recusados(), g = guardados().length, agora = Date.now();
   if (c === 'chave') return { cor: 'bad', t: 'A chave do servidor não vale', dica: S.aviso() || 'O servidor recusou a chave. Confira em "Servidor da Central".' };
-  if (rec) return { cor: 'bad', t: /sem espaço/.test(rec.motivo || '') ? 'O servidor está sem espaço' : 'O servidor recusou uma mensagem', dica: rec.tecnico };
+  if (rec.length) return { cor: 'bad', t: /sem espaço/.test(rec[0].motivo || '') ? 'O servidor está sem espaço' : 'O servidor recusou uma mensagem', dica: rec[0].tecnico };
+  if (Fonte.limite) {
+    const v = Fonte.limite.volta;
+    return { cor: 'bad', queda: true, titulo: v ? `A Central volta às ${hh(v)}.` : 'A Central chegou ao limite de leituras.', t: (v ? 'O GitHub limitou as leituras. A página parou de tentar e volta sozinha nessa hora.' : 'O GitHub limitou as leituras e não disse quando volta. A página tenta de novo a cada 10 min.') + ' Enquanto isso, fale com a Central pelo chat do Claude no VS Code.' + (g ? ` ${plural(g, 'envio guardado', 'envios guardados')} neste aparelho.` : ''), dica: 'Limite de leituras da API do GitHub.' };
+  }
+  const primeira = !D && !$('esqueleto').hidden;   // ainda não leu nada: o esqueleto fica 8 s antes de virar "sem conexão"
+  if (Fonte.falhas > 0 || (primeira && agora - Fonte.inicio > LIGAR_ATE)) {
+    if (!(primeira && agora - Fonte.inicio <= LIGAR_ATE)) {
+      const quando = Fonte.tentando ? 'Tentando agora…' : Fonte.proxima > agora ? `Nova tentativa em ${faltam(Fonte.proxima - agora)}.` : '';
+      const lido = Fonte.lidoEm ? `Mostrando o que foi lido às ${hh(Fonte.lidoEm)}.` : 'Ainda não há nada lido neste aparelho.';
+      return { cor: 'warn', queda: true, titulo: 'Sem conexão.', t: `${lido} ${quando}${g ? ` ${plural(g, 'envio guardado', 'envios guardados')} neste aparelho. Saem quando a conexão voltar.` : ''}`.trim(), acao: ['Tentar agora', () => ler(true)], dica: 'Não consegui ler o GitHub. A página tenta de novo sozinha.' };
+    }
+  }
   if (c === 'caiu') return { cor: 'warn', t: 'Sem conexão com o servidor', dica: 'A página tenta de novo sozinha. O que você escrever fica na fila.' };
-  if (S.pausado()) return { cor: 'warn', t: `Limite diário de envios atingido. Segue às ${hh(S.pausaHora())}`, dica: 'O servidor aceita um número de envios por dia. O que falta espera na fila.' };
+  if (S.pausado()) return { cor: 'warn', t: `Limite diário de envios atingido. Segue às ${hh(S.pausaHora())}.`, dica: 'O servidor aceita um número de envios por dia. O que falta espera na fila.' };
   if (c === 'reconectando') return { cor: 'warn', t: 'Reconectando ao servidor…' };
   if (c === 'ligando' && Date.now() - ligandoDesde > 1000) return { cor: 'warn', t: 'Conectando ao servidor…' };
   return null;
 }
+/* a linha de estado: hora do que está na tela e, com o servidor ligado, "Ao vivo" */
+function linhaEstado() {
+  const S = Dados.servidor, c = S.ativo() ? S.conexao() : null;
+  if (c === 'chave' && /^Em dia às /.test(estadoTexto)) return { t: estadoTexto.replace(/^Em dia/, 'Parado') };
+  if (!D) return { t: estadoTexto, falha: estadoFalha };
+  if (Fonte.limite) return { t: `Lido às ${hm(Fonte.lidoEm)}, ${rel(Fonte.lidoEm)}`, aviso: true };
+  if (Fonte.falhas > 0 && Fonte.lidoEm) return { t: `Lido às ${hm(Fonte.lidoEm)}, ${rel(Fonte.lidoEm)}`, aviso: true };
+  if (c === 'caiu' && okAte && /^Em dia às /.test(estadoTexto)) return { t: 'Mostrando o que foi lido às ' + hm(okAte), aviso: true };
+  if (lendoVisivel && /^Em dia às /.test(estadoTexto)) return { t: estadoTexto + ' · lendo…' };
+  return { t: estadoTexto, falha: estadoFalha };
+}
 function pintarEstado() {
-  const c = Dados.servidor.ativo() ? Dados.servidor.conexao() : null;
-  $('estado').textContent = c === 'chave' && /^Em dia às /.test(estadoTexto) ? estadoTexto.replace(/^Em dia/, 'Parado') : c === 'caiu' && okAte && /^Em dia às /.test(estadoTexto) ? 'Mostrando o que foi lido às ' + new Date(okAte).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : estadoTexto;
-  $('estado').classList.toggle('falha', estadoFalha);
-  const f = faixaServidor(), z = $('faixa');
-  z.hidden = !f; if (!f) { z.textContent = ''; z.title = ''; } else { z.className = 'faixa' + (f.cor === 'bad' ? ' bad' : ''); z.textContent = f.t; z.title = f.dica || ''; }
+  const e = $('estado'), l = linhaEstado();
+  e.textContent = l.t; e.title = l.dica || ''; e.classList.toggle('falha', !!l.falha); e.classList.toggle('aviso', !!l.aviso); e.classList.toggle('ao-vivo', !!l.vivo);
+  const f = faixaAtual(), z = $('faixa');
+  if (f?.queda) { semVista = true; filaVista = new Set([...filaVista, ...guardados().map(i => i.id)]); }
+  z.hidden = !f;
+  if (!f) { z.replaceChildren(); z.title = ''; z.className = 'faixa'; }
+  if (!f?.queda && semVista) voltou();
+  if (!f) return;
+  z.className = 'faixa' + (f.cor === 'bad' ? ' bad' : ''); z.title = f.dica || '';
+  const t = el('span'); if (f.titulo) t.append(el('b', '', f.titulo + ' ')); t.append(f.t);
+  const nos = [el('i'), t]; nos[0].setAttribute('aria-hidden', 'true');
+  if (f.acao) nos.push(btn('btn', f.acao[0], f.acao[1]));
+  z.replaceChildren(...nos);
 }
 const estado = (t, falha) => { estadoTexto = t; estadoFalha = !!falha; pintarEstado(); };
-function mostrar(dentro) { $('entrar').hidden = dentro; $('app').hidden = $('ask').hidden = $('fab').hidden = !dentro; }
+/* aviso verde de 6 s: a conexão voltou e o que estava guardado seguiu */
+async function voltou() {
+  semVista = false; const ids = [...filaVista]; filaVista = new Set();
+  if (ids.length) await Dados.enviar();
+  const ent = ids.filter(id => { const x = Dados.saida().find(i => i.id === id); return !x || x.foi; }).length;
+  $('toast').classList.add('ok'); $('toast').hidden = false; $('undo').hidden = true; ultimo = null;
+  $('msg').textContent = 'Conexão de volta.' + (ent ? ` ${plural(ent, 'envio guardado foi entregue', 'envios guardados foram entregues')}.` : '');
+  clearTimeout(timer); timer = setTimeout(() => { $('toast').hidden = true; $('toast').classList.remove('ok'); }, 6000);
+}
+function mostrar(dentro) { $('entrar').hidden = dentro; $('esqueleto').hidden = true; $('app').hidden = $('ask').hidden = $('fab').hidden = !dentro; }
 let lendo = false;
+const esperaDepoisDeFalha = n => n <= ESPERAS.length ? ESPERAS[n - 1] : ESPERA_FIM;   // 5 s, 20 s, 1 min, depois a cada 2 min
 async function ler(forcar) {
-  if (lendo || !localStorage.getItem(Dados.CHAVE)) return; lendo = true;
+  if (lendo || !localStorage.getItem(Dados.CHAVE)) return;
+  if (!forcar && Fonte.proxima && Date.now() < Fonte.proxima) return;
+  lendo = true; Fonte.tentando = true; const aviso = setTimeout(() => { if (lendo && D) { lendoVisivel = true; pintarEstado(); } }, 600);
+  if (forcar || Fonte.falhas) pintarEstado();
   try {
     if (forcar || !D || await Dados.versao() !== D.versao) {
       const primeira = !D; D = await Dados.tudo(); Dados.limpar(D);
       if (primeira) { mostrar(true); montar(); open = primeiroQueEspera(); draw(); } else redesenhar();
     } else if (!document.activeElement?.matches('input,textarea,select')) redesenhar();
-    estado('Em dia às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+    Fonte.falhas = 0; Fonte.proxima = 0; Fonte.limite = null; Fonte.lidoEm = Date.now();
+    estado('Em dia às ' + hm(Date.now()));
     if (Dados.saida().some(i => i.falhou)) Dados.enviar();
     Dados.gravarVista();
   } catch (e) {
-    if (e.status === 401 || (!D && [403, 404].includes(e.status))) {
-      localStorage.removeItem(Dados.CHAVE); D = null; mostrar(false);
+    if (e.status === 401 || (!D && [403, 404].includes(e.status) && !e.limite)) {
+      localStorage.removeItem(Dados.CHAVE); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0 }); mostrar(false);
       estado(e.status === 401 ? 'A chave não vale ou venceu. Cole outra.' : 'Essa chave não abre o repositório. Confira o acesso a Contents, com leitura e escrita.', true);
-    } else if (e.status || !navigator.onLine || /fetch|network|load failed|rede|abort|timed?\s?out/i.test(`${e.name} ${e.message}`)) estado('Sem conexão com o GitHub. Tentando de novo.', true);
-    else { console.error(e); estado('Erro na página: ' + e.message, true); }
-  } finally { lendo = false; }
+    } else if (e.limite) {   // o GitHub mandou parar: nada de insistir antes da hora (ou, sem hora, de 10 em 10 min)
+      Fonte.falhas++; Fonte.limite = { volta: e.volta || null };
+      Fonte.proxima = e.volta ? Math.max(e.volta + 2000, Date.now() + 5000) : Date.now() + LIMITE_SEM_HORA;
+      if (!D) estado('Lendo a Central…');
+    } else if (e.status || !navigator.onLine || /fetch|network|load failed|rede|abort|timed?\s?out/i.test(`${e.name} ${e.message}`)) {
+      Fonte.falhas++; Fonte.proxima = Date.now() + esperaDepoisDeFalha(Fonte.falhas);
+      if (!D) estado('Lendo a Central…');
+    } else { console.error(e); estado('Erro na página: ' + e.message, true); }
+  } finally { clearTimeout(aviso); lendo = false; Fonte.tentando = false; lendoVisivel = false; pintarEstado(); }
 }
 function iniciar() {
   if (!localStorage.getItem(Dados.CHAVE)) { mostrar(false); return; }
-  $('entrar').hidden = true; estado('Carregando…'); ler(true); Dados.enviar();
+  $('entrar').hidden = true; Fonte.inicio = Date.now(); $('esqueleto').classList.remove('parado'); $('esqueleto').hidden = false; estado('Lendo a Central…'); ler(true); Dados.enviar();
   Dados.servidor.ligar();   // sem servidor configurado, não faz nada
 }
 /* o que chega pelo fluxo do servidor entra na hora: a conversa, as respostas e a voz não esperam a leitura periódica */
@@ -670,10 +742,18 @@ $('entrar').onsubmit = e => { e.preventDefault(); localStorage.setItem(Dados.CHA
 $('sair').onclick = async () => {
   await Dados.enviar(true);
   if (Dados.saida().some(i => !i.foi)) { dizer('Há resposta ainda não enviada. Tente de novo com conexão.'); return; }
-  localStorage.removeItem(Dados.CHAVE); Dados.servidor.esquecer(); D = null; mostrar(false); estado('Chave esquecida neste aparelho.');
+  localStorage.removeItem(Dados.CHAVE); Dados.servidor.esquecer(); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0, lidoEm: 0 }); mostrar(false); estado('Chave esquecida neste aparelho.');
 };
-let volta = 0;   // com a voz ligada, lê a cada 4 s, inclusive em outra aba; sem ela, a cada 20 s com a aba à vista
-setInterval(() => { volta++; if (Voz.ligada() || (!document.hidden && volta % 5 === 0)) ler(); }, 4000);
+/* a cada segundo: refaz a contagem da faixa e tenta ler quando a hora da próxima tentativa chega.
+   Com a voz ligada lê a cada 4 s, inclusive em outra aba; sem ela, a cada 20 s com a aba à vista. */
+let volta = 0, tique = 0;
+setInterval(() => {
+  tique++;
+  if (Fonte.falhas) ler();   // a leitura sozinha espera a hora da próxima tentativa (5 s, 20 s, 1 min, depois 2 min)
+  else if (tique % 4 === 0) { volta++; if (Voz.ligada() || (!document.hidden && volta % 5 === 0)) ler(); }
+  if (!$('faixa').hidden || Fonte.falhas || (Dados.servidor.ativo() && Dados.servidor.conexao() !== 'ok')) pintarEstado();
+  if (!D && Fonte.inicio && Date.now() - Fonte.inicio > LIGAR_ATE) $('esqueleto').classList.add('parado');
+}, 1000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { Dados.enviar(true); Dados.gravarVista(true); } else ler(); });
-addEventListener('online', () => ler());
+addEventListener('online', () => ler(true));
 iniciar();

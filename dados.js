@@ -7,12 +7,27 @@ const Dados = (() => {
   const CHAVE = 'central.chave', SAIDA = 'central.saida', VISTA = 'central.vista', DESFAZER = 10000;
   const API = 'https://api.github.com';
 
+  /* Limite de leituras do GitHub: a hora de volta só vem do cabeçalho (X-RateLimit-Reset em segundos, ou Retry-After).
+     Se o navegador não deixar ler, `volta` fica nulo e a página diz que não sabe; nunca inventa hora. */
+  let ultimoLimite = null;
+  const lerLimite = r => {
+    const rest = r.headers.get('x-ratelimit-remaining'), reset = r.headers.get('x-ratelimit-reset');
+    if (rest !== null && reset !== null) ultimoLimite = { restante: +rest, volta: +reset * 1000, em: Date.now() };
+  };
+  function limiteDe(r) {
+    const ra = r.headers.get('retry-after'), rest = r.headers.get('x-ratelimit-remaining'), reset = r.headers.get('x-ratelimit-reset');
+    if (r.status !== 429 && r.status !== 403) return {};
+    if (ra && +ra >= 0) return { limite: true, volta: Date.now() + +ra * 1000 };
+    if (rest === '0' && reset) return { limite: true, volta: +reset * 1000 };
+    return r.status === 429 ? { limite: true, volta: ultimoLimite && ultimoLimite.restante <= 0 && ultimoLimite.volta > Date.now() ? ultimoLimite.volta : null } : {};
+  }
   async function pedir(url, opcoes = {}) {
     const r = await fetch(API + url, {
       ...opcoes, cache: 'no-store', signal: AbortSignal.timeout(20000),
       headers: { Authorization: `Bearer ${localStorage.getItem(CHAVE)}`, Accept: 'application/vnd.github+json' },
     });
-    if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status });
+    lerLimite(r);
+    if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status, ...limiteDe(r) });
     // resposta 200 cortada no caminho: é falha de rede (a leitura seguinte repete), não erro da página
     try { return await r.json(); } catch { throw Object.assign(new Error('GitHub: resposta cortada'), { status: 502 }); }
   }
@@ -23,7 +38,7 @@ const Dados = (() => {
       // tratar como 404 apagava a chave na primeira leitura. Qualquer outro erro é de rede e a leitura repete.
       const tipos = (r.errors || []).map(e => e.type);
       const semAcesso = tipos.some(t => t === 'NOT_FOUND' || t === 'FORBIDDEN') || (r.data && r.data.repository === null && !tipos.length);
-      throw Object.assign(new Error(semAcesso ? 'sem acesso' : 'GitHub: consulta sem resposta'), { status: tipos.includes('RATE_LIMITED') ? 429 : semAcesso ? 404 : 502 });
+      throw Object.assign(new Error(semAcesso ? 'sem acesso' : 'GitHub: consulta sem resposta'), { status: tipos.includes('RATE_LIMITED') ? 429 : semAcesso ? 404 : 502, ...(tipos.includes('RATE_LIMITED') ? { limite: true, volta: ultimoLimite && ultimoLimite.volta > Date.now() ? ultimoLimite.volta : null } : {}) });
     }
     return r.data.repository;
   }
@@ -91,7 +106,7 @@ const Dados = (() => {
   async function arquivo(caminho, tipo) {
     const r = await fetch(`${API}/repos/${DONO}/${REPO}/contents/${caminho.split('/').map(encodeURIComponent).join('/')}?ref=${RAMO}`, {
       cache: 'force-cache', headers: { Authorization: `Bearer ${localStorage.getItem(CHAVE)}`, Accept: 'application/vnd.github.raw' } });
-    if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status, ...limiteDe(r) });
     return new Blob([await r.arrayBuffer()], { type: tipo || r.headers.get('content-type') || '' });
   }
   const audio = (projeto, nome) => arquivo(`audio/${projeto}/${nome}`, 'audio/mp4');
