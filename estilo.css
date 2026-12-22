@@ -153,5 +153,7 @@ header>#projs{grid-column:2;grid-row:1;justify-self:end;max-width:460px;min-widt
 body.cv-aberta header{grid-template-columns:minmax(0,1fr) 200px}
 body.cv-aberta .brand canvas{grid-column:2;grid-row:1/span 4;width:200px;height:140px}
 body.cv-aberta header>#projs{grid-column:1;grid-row:2;justify-self:start}
-body.cv-aberta #ask{grid-column:1;grid-row:3}body.cv-aberta .equipe{grid-column:1;grid-row:4}
+body.cv-aberta #ask{grid-column:1;grid-row:3;grid-template-columns:minmax(0,1fr) auto}body.cv-aberta .ask-c{grid-column:1/-1}body.cv-aberta .equipe{grid-column:1;grid-row:4}
 }
+
+.cv-dest{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}.cv-dest::-webkit-scrollbar{display:none}.cv-d{flex:none;min-height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--muted);font-size:13px}.cv-d[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--fg);font-weight:600}.cv-bs .btn{flex:1}

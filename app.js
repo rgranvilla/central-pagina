@@ -369,7 +369,7 @@ $('ask').onsubmit = async e => {
 /* ---------- conversa: Ricardo e as sessões num chat; as sessões leem pela escuta com --nome ---------- */
 const SESSOES = ['ravel', 'satie', 'debussy', 'poulenc'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
 const CV_ABERTA = 'central.conversa.aberta', CV_VISTA = 'central.conversa.vista.';
-let rolar = true, cvAberta = localStorage.getItem(CV_ABERTA) === '1', limparEm = 0, anexosPend = [], subindo = false;
+let cvDestino = 'todos', rolar = true, cvAberta = localStorage.getItem(CV_ABERTA) === '1', limparEm = 0, anexosPend = [], subindo = false;
 const ANEXO_MAX = 10 * 1024 * 1024, urls = new Map();
 const tamanho = n => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;
 const nomeDeArquivo = n => (n || 'arquivo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_').slice(-80);
@@ -525,11 +525,15 @@ function conversa() {
   c.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); c.classList.add('soltar'); } };
   c.ondragleave = e => { if (!c.contains(e.relatedTarget)) c.classList.remove('soltar'); };
   c.ondrop = e => { c.classList.remove('soltar'); if (e.dataTransfer?.files?.length) { e.preventDefault(); juntarArquivos(e.dataTransfer.files); } };
-  tx.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar('todos'); } };
+  tx.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(cvDestino); } };
   const anexar = btn('lk cv-anexar', 'Anexar arquivo', () => arq.click()), dica = el('div', 'cv-dica');
   anexar.title = 'Arquivo ou imagem, até 10 MB. Nada sob sigilo.'; dica.append(anexar, el('span', 'muted', 'ou cole e arraste aqui · até 10 MB'));
-  bs.append(...[['todos', 'Enviar'], ...SESSOES.map(n => [n, 'Enviar ao ' + quem(n)])].map(([k, r]) => { const b = btn('btn' + (k === 'todos' ? ' go' : ''), subindo ? 'Enviando…' : r, () => enviar(k)); b.disabled = subindo; if (k === 'todos') b.title = 'Envia ao Ravel e à Satie (Enter)'; return b; }));
-  g.onsubmit = e => { e.preventDefault(); enviar('todos'); }; g.append(...(anexosPend.length ? [pend] : []), tx, dica, bs, arq);
+  /* destinatário: etiquetas (Todos, Ravel, Satie, Debussy, Poulenc) e UM botão, "Enviar a todos" ou "Enviar ao <escolhido>" */
+  const rotuloEnviar = () => subindo ? 'Enviando…' : cvDestino === 'todos' ? 'Enviar a todos' : 'Enviar ao ' + quem(cvDestino), dest = el('div', 'cv-dest'), ok1 = btn('btn go', rotuloEnviar(), () => enviar(cvDestino));
+  dest.setAttribute('role', 'group'); dest.setAttribute('aria-label', 'Para quem');
+  ['todos', ...SESSOES].forEach(k => { const b = btn('cv-d', k === 'todos' ? 'Todos' : quem(k), () => { cvDestino = k; [...dest.children].forEach(x => x.setAttribute('aria-pressed', x === b)); ok1.textContent = rotuloEnviar(); tx.focus(); }); b.setAttribute('aria-pressed', cvDestino === k); if (k === 'todos') b.title = 'Ravel e Satie (Enter)'; dest.append(b); });
+  ok1.disabled = subindo; ok1.title = 'Enviar (Enter)'; bs.append(ok1);
+  g.onsubmit = e => { e.preventDefault(); enviar(cvDestino); }; g.append(...(anexosPend.length ? [pend] : []), dest, tx, dica, bs, arq);
   const cab = el('div', 'cv-cab'); cab.append(topo); const nos = [cab, lista];
   if (c._novas.length) {
     const quem1 = new Set(c._novas.map(m => m.de)), n = c._novas.length;
