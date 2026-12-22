@@ -402,7 +402,11 @@ function anexosDe(m) {
 function juntarArquivos(lista) {
   const v = [...lista].filter(f => f && f.size); if (!v.length) return false;
   const grandes = v.filter(f => f.size > ANEXO_MAX); if (grandes.length) dizer(`Passa de 10 MB: ${grandes.map(f => f.name || 'arquivo').join(', ')}`);
-  anexosPend.push(...v.filter(f => f.size <= ANEXO_MAX).map(f => ({ f, nome: nomeDeArquivo(f.name || (f.type.startsWith('image/') ? `imagem.${f.type.split('/')[1]}` : 'arquivo')), local: URL.createObjectURL(f) })));
+  const novos = v.filter(f => f.size <= ANEXO_MAX).map(f => ({ f, nome: nomeDeArquivo(f.name || (f.type.startsWith('image/') ? `imagem.${f.type.split('/')[1]}` : 'arquivo')), local: URL.createObjectURL(f) }));
+  // ligado o servidor, o tipo é conferido antes de qualquer envio: ele só aceita algumas extensões
+  const recusados = Dados.servidor.ativo() ? novos.filter(p => !Dados.servidor.aceito(p.nome)) : [];
+  if (recusados.length) { recusados.forEach(p => URL.revokeObjectURL(p.local)); dizer(`O servidor não aceita este tipo de arquivo: ${recusados.map(p => p.nome).join(', ')}. Aceita ${Dados.servidor.tiposAceitos().join(', ')}.`); }
+  anexosPend.push(...novos.filter(p => !recusados.includes(p)));
   conversa(); $('cv-texto')?.focus(); return true;
 }
 const projDaConversa = () => cur !== 'all' ? cur : J.find(j => D.conversa?.[j.id]?.length)?.id || J[0]?.id;
@@ -521,10 +525,10 @@ function conversa() {
       subindo = true; conversa(); const base = `${Date.now()}`;
       try {
         anexos = await Promise.all(anexosPend.map(async (p, i) => {
-          const caminho = `anexos/${j}/${base}-${i}-${p.nome}`; await Dados.anexar(caminho, p.f);
-          urls.set(caminho, Promise.resolve(p.local)); return { nome: p.nome, tipo: p.f.type || 'application/octet-stream', tamanho: p.f.size, caminho };
+          const r = await Dados.anexar(j, p.nome, p.f, `${base}-${i}-`);
+          urls.set(r.caminho, Promise.resolve(p.local)); return { nome: p.nome, tipo: r.tipo, tamanho: r.tamanho, caminho: r.caminho };
         }));
-      } catch { subindo = false; conversa(); dizer('O anexo não subiu. Confira a conexão e tente de novo.'); return; }
+      } catch (e) { subindo = false; conversa(); dizer(Dados.motivoAnexo(e)); return; }
       subindo = false; anexosPend = [];
     }
     delete draft.conversa; rolar = true; Dados.por(j, { tipo: 'conversa', de: 'ricardo', para, texto: x, ...(anexos.length ? { anexos } : {}) }); montar(); draw(); $('cv-texto').focus();
@@ -872,12 +876,12 @@ larga.addEventListener('change', () => { acomodar(); if (D && dentroAgora) draw(
 let lendo = false;
 const esperaDepoisDeFalha = n => n <= ESPERAS.length ? ESPERAS[n - 1] : ESPERA_FIM;   // 5 s, 20 s, 1 min, depois a cada 2 min
 async function ler(forcar) {
-  if (lendo || !localStorage.getItem(Dados.CHAVE)) return;
+  if (lendo || !Dados.temAcesso()) return;
   if (!forcar && Fonte.proxima && Date.now() < Fonte.proxima) return;
   lendo = true; Fonte.tentando = true; const aviso = setTimeout(() => { if (lendo && D) { lendoVisivel = true; pintarEstado(); } }, 600);
   if (forcar || Fonte.falhas) pintarEstado();
   try {
-    if (forcar || !D || await Dados.versao() !== D.versao) {
+    if (forcar || !D || (!Dados.servidor.ativo() && await Dados.versao() !== D.versao)) {   // ligado o servidor, os eventos trazem o que muda: sem consulta ao GitHub
       const primeira = !D; D = await Dados.tudo(); Dados.limpar(D);
       if (primeira) { mostrar(true); montar(); open = primeiroQueEspera(); draw(); } else redesenhar();
     } else if (!document.activeElement?.matches('input,textarea,select')) redesenhar();
@@ -886,7 +890,11 @@ async function ler(forcar) {
     if (Dados.saida().some(i => i.falhou)) Dados.enviar();
     Dados.gravarVista();
   } catch (e) {
-    if (e.status === 401 || (!D && [403, 404].includes(e.status) && !e.limite)) {
+    if (e.servidor) {   // erro do servidor da Central: a chave do GitHub não tem nada a ver com isso e não se apaga
+      Fonte.falhas++; Fonte.proxima = Date.now() + esperaDepoisDeFalha(Fonte.falhas);
+      if ([401, 403].includes(e.status)) estado('O servidor não aceitou a chave. Confira em Servidor da Central.', true);
+      else if (!D) estado('Lendo a Central…');
+    } else if (e.status === 401 || (!D && [403, 404].includes(e.status) && !e.limite)) {
       localStorage.removeItem(Dados.CHAVE); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0 }); mostrar(false);
       estado(e.status === 401 ? 'A chave não vale ou venceu. Cole outra.' : 'Essa chave não abre o repositório. Confira o acesso a Contents, com leitura e escrita.', true);
     } else if (e.limite) {   // o GitHub mandou parar: nada de insistir antes da hora (ou, sem hora, de 10 em 10 min)
@@ -900,9 +908,10 @@ async function ler(forcar) {
   } finally { clearTimeout(aviso); lendo = false; Fonte.tentando = false; lendoVisivel = false; pintarEstado(); }
 }
 function iniciar() {
-  if (!localStorage.getItem(Dados.CHAVE)) { mostrar(false); return; }
-  $('entrar').hidden = true; Fonte.inicio = Date.now(); $('esqueleto').classList.remove('parado'); $('esqueleto').hidden = false; estado('Lendo a Central…'); ler(true); Dados.enviar();
-  Dados.servidor.ligar();   // sem servidor configurado, não faz nada
+  if (!Dados.temAcesso()) { mostrar(false); return; }
+  $('entrar').hidden = true; Fonte.inicio = Date.now(); $('esqueleto').classList.remove('parado'); $('esqueleto').hidden = false; estado('Lendo a Central…');
+  Dados.servidor.ligar();   // sem servidor configurado, não faz nada; antes da primeira leitura, que com ele ligado divide a mesma carga
+  ler(true); Dados.enviar();
 }
 /* o que chega pelo fluxo do servidor entra na hora: a conversa, as respostas e a voz não esperam a leitura periódica */
 Dados.servidor.aoEvento(() => {
