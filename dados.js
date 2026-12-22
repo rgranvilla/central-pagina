@@ -18,7 +18,13 @@ const Dados = (() => {
   }
   async function graphql(query) {
     const r = await pedir('/graphql', { method: 'POST', body: JSON.stringify({ query }) });
-    if (!r.data || !r.data.repository) throw Object.assign(new Error('sem acesso'), { status: r.errors && r.errors.some(e => e.type === 'RATE_LIMITED') ? 429 : 404 });
+    if (!r.data || !r.data.repository) {
+      // Só é falta de acesso quando o GitHub diz isso. Consulta que estourou o tempo também volta 200 sem dados:
+      // tratar como 404 apagava a chave na primeira leitura. Qualquer outro erro é de rede e a leitura repete.
+      const tipos = (r.errors || []).map(e => e.type);
+      const semAcesso = tipos.some(t => t === 'NOT_FOUND' || t === 'FORBIDDEN') || (r.data && r.data.repository === null && !tipos.length);
+      throw Object.assign(new Error(semAcesso ? 'sem acesso' : 'GitHub: consulta sem resposta'), { status: tipos.includes('RATE_LIMITED') ? 429 : semAcesso ? 404 : 502 });
+    }
     return r.data.repository;
   }
   const b64 = t => { let s = ''; for (const c of new TextEncoder().encode(t)) s += String.fromCharCode(c); return btoa(s); };
