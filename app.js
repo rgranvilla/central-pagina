@@ -337,7 +337,7 @@ function draw() {
   projetos(); frentes(); ambientes(); indicadores(); consumo(); pesquisas(); conversa();
   const A = el('div'), B = el('div');[[A, 0], [B, 1], [B, 2], [B, 3]].forEach(([c, i]) => { const s = sec(G[i]); if (s) c.append(s); });
   const L = $('lists');
-  if (painelOn) { const C = B, D3 = el('div'); [...B.children].forEach(s => { if (s.id === 's-queue' || s.id === 's-done') D3.append(s); }); L.className = 'tres'; L.replaceChildren(A, ...[C, D3].filter(c => c.children.length)); }
+  if (painelOn) { const C = B, D3 = el('div'); [...B.children].forEach(s => { if (s.id === 's-queue' || s.id === 's-done') D3.append(s); }); const vaz = !V().some(p => p.s === 'wait'); L.className = vaz ? 'tres dois' : 'tres'; L.replaceChildren(...(vaz ? [el('p', 'nada-espera', 'Nada espera você agora')] : [A]), ...[C, D3].filter(c => c.children.length)); }
   else { L.className = B.children.length ? '' : 'one'; L.replaceChildren(A, ...(B.children.length ? [B] : [])); }
   equipe(); abaPainel();
   mudados.clear();

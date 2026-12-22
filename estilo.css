@@ -154,7 +154,7 @@ header>#projs{grid-column:2;grid-row:1;justify-self:end;max-width:460px;min-widt
 /* o painel só recolhe para a aba quando não couber: painel de 300 + três colunas de 300 + a conversa pedem 1700 px */
 @media(min-width:1280px) and (max-width:1699px){
 body.cv-aberta main{grid-template-columns:44px minmax(0,1fr)}
-body.cv-aberta .aba-painel{display:flex;align-self:stretch;flex-direction:column;align-items:center;gap:14px;padding:22px 0;border:0;border-right:1px solid var(--line);background:var(--panel);color:var(--muted);min-height:calc(100vh - 80px);border-radius:12px}
+body.cv-aberta .aba-painel{display:block;align-self:stretch;padding:0;border:0;border-right:1px solid var(--line);background:var(--panel);color:var(--muted);min-height:calc(100vh - 80px);border-radius:12px}
 .aba-painel:hover{color:var(--fg)}.aba-painel[hidden]{display:none}
 .aba-seta{width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-top:3px}
 .aba-n{background:var(--warn);color:var(--bg);font:700 12px var(--body);padding:1px 7px;border-radius:10px}.aba-t{writing-mode:vertical-rl;font-size:12px;letter-spacing:.04em}
@@ -182,4 +182,8 @@ body.cv-aberta .brand canvas{width:200px;height:140px}
 }
 @media(max-width:560px){.osso-l .osso.a,.osso-l .osso.b{width:auto;flex:1}}
 
+/* Mesa, correção C: a aba acompanha a rolagem; a coluna 'Esperando você' vazia vira uma linha */
+.aba-in{position:sticky;top:0;display:flex;flex-direction:column;align-items:center;gap:14px;padding:22px 0}
+.nada-espera{grid-column:1/-1;margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px;display:flex;align-items:center;gap:10px}.nada-espera::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--warn);flex:none}
 .tile.wait.zero{--c:var(--muted);background:var(--panel)}
+#lists.tres.dois{grid-template-columns:repeat(2,minmax(0,1fr))}
