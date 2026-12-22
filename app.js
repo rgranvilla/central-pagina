@@ -6,7 +6,7 @@ const DIA = 1440, ha = m => m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < DIA 
 const min = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)) || 0;
 const hoje = iso => new Date(iso).toDateString() === new Date().toDateString();
 const G = [['wait', 'Esperando você', 'Esperando'], ['run', 'Em andamento', 'Fazendo'], ['queue', 'Na fila', 'Na fila'], ['done', 'Concluídos hoje', 'Feitos']];
-const larga = matchMedia('(min-width:1280px)'); let painelOn = false, dentroAgora = false; const lugares = [];
+const larga = matchMedia('(min-width:1280px)'), assim = matchMedia('(min-width:1700px)'), cel = matchMedia('(max-width:560px)'); let painelOn = false, dentroAgora = false; const lugares = [];
 const GERAL = 'geral';                // a frente de quem não tem outra
 const COR = i => `var(--f${i % 5 + 1})`;
 let verHoje = false, D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true, abaF = 'dev', fim = null;   // fim: {k, feito, ficou} do formulário de concluir aberto
@@ -291,7 +291,7 @@ function indicadores() {
   const sub = { wait: w.length ? 'Mais antigo: ' + ha(Math.max(...w.map(p => p.m))) : 'Tudo respondido', run: st ? st + (st > 1 ? ' parados' : ' parado') : r.length ? 'Tudo andando' : 'Nada em curso', queue: q.length ? 'Próximo: ' + q[0].t : 'Fila vazia', done: by('done').length ? 'Último: ' + ha(Math.min(...by('done').map(p => p.m))) : 'Nenhum ainda' };
   const mk = (k, t, s, n, x, f) => { const b = btn('tile ' + k, '', f), l = el('span'); l.append(el('span', 'long', t), el('span', 'short', s)); b.setAttribute('aria-label', `${t}: ${n}. ${x}`); const sm = el('small', k === 'run' && st ? 'warn' : '', x); sm.title = x; b.append(l, el('strong', '', n), sm); return b; };
   const c = mk('use', 'Consumo do dia', 'Tokens', z ? mi(T(z)) : '–', u ? 'Ver como reduzir' : 'Sem medição', () => { useOpen = !useOpen; consumo(); indicadores(); $('tiles').lastChild.focus(); }); c.setAttribute('aria-expanded', useOpen);
-  $('tiles').replaceChildren(...G.map(([k, t, s]) => mk(k, t, s, by(k).length, sub[k], () => { const e = $('s-' + k); if (e) ir(e); })), c);
+  $('tiles').replaceChildren(...G.map(([k, t, s]) => { const b = mk(k, t, s, by(k).length, sub[k], () => { const e = $('s-' + k); if (e) ir(e); }); if (k === 'wait' && !w.length) b.classList.add('zero'); return b; }), c);   // zero esperando: cartão neutro, o âmbar só volta quando há algo
 }
 
 /* ---------- pesquisas: apontamentos e resultado de quem pesquisa (central.py pesquisa) ---------- */
@@ -441,7 +441,9 @@ function pintarFala() {
   lugarVozProg();
 }
 function lugarVozProg() {
-  const z = $('voz-prog'), f = $('conversa').querySelector('.cv-fala'), alvo = !painelOn ? $('estado').parentNode : f || $('voz-bloco');
+  const z = $('voz-prog'), f = $('conversa').querySelector('.cv-fala'), alvo = !painelOn ? $('estado').parentNode : f || $('voz-bloco'), h = document.querySelector('header');
+  z.classList.toggle('faixa-voz', !painelOn && cel.matches);   // celular: faixa de uma linha abaixo do cabeçalho
+  if (!painelOn && cel.matches && h) { if (z.previousElementSibling !== h) h.after(z); return; }
   if (alvo && z.parentNode !== alvo) alvo.append(z);
 }
 function conversa() {
@@ -828,7 +830,7 @@ function painelSobre(on) {
 }
 $('aba-painel').onclick = () => painelSobre(!document.body.classList.contains('painel-sobre'));
 function abaPainel() {
-  const b = $('aba-painel'), n = V().filter(p => p.s === 'wait').length, e = $('aba-n'); b.hidden = !(painelOn && cvAberta); e.textContent = n || ''; e.hidden = !n;
+  const b = $('aba-painel'), n = V().filter(p => p.s === 'wait').length, e = $('aba-n'); b.hidden = !(painelOn && cvAberta && !assim.matches); e.textContent = n || ''; e.hidden = !n;
   b.setAttribute('aria-label', n ? `Mostrar o painel. ${n} ${n > 1 ? 'esperam' : 'espera'} você` : 'Mostrar o painel'); b.title = 'Mostrar o painel';
 }
 function levar(id) { const n = $(id), m = document.createComment(id); n.replaceWith(m); lugares.push([n, m]); return n; }
@@ -843,6 +845,7 @@ function painelNav() {
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('painel-sobre')) { painelSobre(false); return; } if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && painelOn) { e.preventDefault(); $('novo').focus(); } });
 Voz.aoMudar(() => { if (D) pintarFala(); });
+assim.addEventListener('change', () => { if (assim.matches) painelSobre(false); abaPainel(); });
 larga.addEventListener('change', () => { acomodar(); if (D && dentroAgora) draw(); });
 let lendo = false;
 const esperaDepoisDeFalha = n => n <= ESPERAS.length ? ESPERAS[n - 1] : ESPERA_FIM;   // 5 s, 20 s, 1 min, depois a cada 2 min
