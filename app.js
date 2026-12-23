@@ -989,14 +989,18 @@ function sessaoDados(d) {
   const wait = l.filter(p => p.s === 'wait').sort((a, b) => b.m - a.m), run = l.filter(p => p.s === 'run').sort((a, b) => (a.m >= DIA) - (b.m >= DIA) || a.m - b.m), done = l.filter(p => p.s === 'done');
   const js = J.filter(j => cur === 'all' || j.id === cur).map(j => j.id);
   const sinais = [...l.map(tp), ...js.flatMap(j => [...(D.conversa?.[j] || []).filter(([, m]) => m.de === d).map(([, m]) => m.em), ...(D.pesquisas?.[j] || []).filter(([, p]) => p.de === d).map(([, p]) => p.em)])].filter(Boolean);
-  return { d, est: wait.length ? 'esp' : run.length ? 'trab' : 'par', wait, run, feito: done.filter(p => hoje(tp(p))).sort((a, b) => novo(tp(a), tp(b))), ultimoFeito: done.map(tp).sort(novo)[0] || null, ultima: sinais.sort(novo)[0] || null, tp };
+  /* também é trabalho: pesquisa andando de que ela é a autora e etapa aberta numa frente dela. A etapa não guarda quem a abriu: o vínculo é pela frente, que pertence a quem fez o pedido mais recente nela (nunca por texto) */
+  const pesq = js.flatMap(j => (D.pesquisas?.[j] || []).filter(([, p]) => p.de === d && p.s === 'andando').map(([id, p]) => ({ k: `${j}/${id}`, t: p.titulo || id })));
+  const dono = f => PS().filter(p => p.f === f.k && p.de).sort((a, b) => novo(tp(a), tp(b)))[0]?.de;
+  const etp = F.filter(f => js.includes(f.j) && dono(f) === d).flatMap(f => etapas(f).filter(e => !e.fim).map(e => ({ k: `${f.k}/${e.nome}`, t: e.nome, f: f.nome })));
+  return { d, est: wait.length ? 'esp' : run.length || pesq.length || etp.length ? 'trab' : 'par', wait, run, pesq, etp, feito: done.filter(p => hoje(tp(p))).sort((a, b) => novo(tp(a), tp(b))), ultimoFeito: done.map(tp).sort(novo)[0] || null, ultima: sinais.sort(novo)[0] || null, tp };
 }
 function equipe() {
   const c = $('equipe'); c.hidden = !compacto(); if (!compacto()) return;
   const extra = [...new Set(PS().filter(p => p.de && !SESSOES.includes(p.de) && (p.s === 'run' || p.s === 'wait')).map(p => p.de))], foco = c.contains(document.activeElement) ? document.activeElement.dataset.s : null;
   c.replaceChildren(...[...SESSOES, ...extra].map(d => {
     const z = sessaoDados(d), [en] = ESTS[z.est], x = btn('eq', '', () => abrirSessao(d)), s = el('span', 'eq-i', quem(d)[0]), t = el('span', 'eq-t'), pt = el('i', 'eq-d');
-    const f = z.est === 'esp' ? `Espera você · ${z.wait[0].t}` : z.est === 'trab' ? (z.run.length > 1 ? `${z.run.length} em andamento · ` : '') + z.run[0].t : 'Sem trabalho no momento';
+    const f = z.est === 'esp' ? `Espera você · ${z.wait[0].t}` : z.est === 'trab' ? ((z.run.length + z.pesq.length + z.etp.length) > 1 ? `${z.run.length + z.pesq.length + z.etp.length} em andamento · ` : '') + (z.run[0]?.t || z.pesq[0]?.t || z.etp[0].t) : 'Sem trabalho no momento';
     s.style.background = corSessao(d); pt.style.setProperty('--c', ESTS[z.est][1]); t.append(el('b', '', quem(d)), el('span', '', f));
     x.dataset.s = d; x.dataset.nome = quem(d); x.setAttribute('aria-haspopup', 'dialog'); x.setAttribute('aria-pressed', sdAberta === d); x.setAttribute('aria-label', `${quem(d)}, ${en.toLowerCase()}. ${f}`); x.title = `${quem(d)}: ${f}`; x.append(s, t, pt); return x;
   }));
@@ -1015,7 +1019,7 @@ function sessao(forcar) {
   const nm = (id, n, rot, sub, cls) => { const b = btn('sd-n' + (cls ? ' ' + cls : ''), '', () => { const s = $(id); s.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); s.querySelector('h3')?.focus({ preventScroll: true }); }); b.dataset.f = 'n-' + id; b.setAttribute('aria-label', `${n} ${rot}. ${sub}. Ir para a lista.`); b.append(el('b', '', String(n)), el('span', '', rot), el('span', 'muted small', sub)); return b; };
   const tres = el('div', 'sd-ns');
   tres.append(nm('sd-s-esp', z.wait.length, z.wait.length === 1 ? 'espera você' : 'esperam você', z.wait.length ? `a mais antiga ${ha(velha)}` : 'nada espera', z.wait.length ? 'bad' : ''),
-    nm('sd-s-and', z.run.length, z.run.length === 1 ? 'frente aberta' : 'frentes abertas', z.run.length ? (hora ? `${hora} ${hora === 1 ? 'andou' : 'andaram'} na última hora` : 'nenhuma andou na última hora') : 'nada aberto'),
+    nm('sd-s-and', z.run.length + z.pesq.length + z.etp.length, z.run.length + z.pesq.length + z.etp.length === 1 ? 'frente aberta' : 'frentes abertas', z.run.length + z.pesq.length + z.etp.length ? (hora ? `${hora} ${hora === 1 ? 'andou' : 'andaram'} na última hora` : 'nenhuma andou na última hora') : 'nada aberto'),
     nm('sd-s-hoje', z.feito.length, z.feito.length === 1 ? 'entrega hoje' : 'entregas hoje', z.feito.length ? `a última às ${ult}` : 'nada concluído'));
   nos.push(tres);
   if (z.wait.length) nos.push(sec('Esperando você', 'sd-eh', 'sd-s-esp', ...z.wait.map(p => { const b = el('div', 'sd-esp' + (p.m >= 15 * DIA ? ' velha' : '')), rb = btn('btn rd', 'Responder', () => irAoCartao(p)); rb.dataset.f = 'r' + p.k; rb.setAttribute('aria-label', `Responder: ${p.q || p.t}`); const x = el('div'); x.append(el('p', '', p.q || p.t), el('span', 'muted small', `perguntou ${ha(p.m)}`)); b.append(x, rb); return b; })));
@@ -1026,7 +1030,8 @@ function sessao(forcar) {
     h.append(t1); if (nov && nov !== p.t) h.append(el('span', 'sd-at', nov)); w.append(h);
     if (ab) { const u = el('ul', 'log sd-reg'); p.l.forEach(([e, x]) => { const li = el('li'), t = el('time', '', hh(Date.parse(e))); li.append(t, x); u.append(li); }); w.append(u); }
     return w;
-  }) : [el('p', 'sd-vz', 'Nada em andamento.' + (z.ultimoFeito ? ` Último trabalho concluído às ${hh(Date.parse(z.ultimoFeito))}.` : ''))];
+  }) : z.pesq.length || z.etp.length ? [] : [el('p', 'sd-vz', 'Nada em andamento.' + (z.ultimoFeito ? ` Último trabalho concluído às ${hh(Date.parse(z.ultimoFeito))}.` : ''))];
+  [...z.pesq.map(x => [x.t, 'pesquisa', 'p']), ...z.etp.map(x => [x.t, `etapa · ${x.f}`, 'e'])].forEach(([t, r, c]) => { const w = el('div', 'sd-tb'), t1 = el('span', 'sd-tt sd-ln'), pt = el('i', 'sd-pt'); pt.style.background = 'var(--ok)'; w.dataset.f = 'and-' + c; t1.append(pt, el('b', '', t), el('span', 'muted small sd-ha', r)); w.append(t1); tr.push(w); });
   nos.push(sec('Em andamento', '', 'sd-s-and', ...tr));
   /* Hoje: o resumo agrupa pela frente do cartão (dado que existe); a lista inteira abre no link */
   let hj = [];
