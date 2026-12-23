@@ -351,8 +351,8 @@ function irDesk(v, foco) {
   deskV = v; history.replaceState(null, '', v === 'pesq' ? '#pesquisas' : location.pathname + location.search); scrollTo({ top: 0 });
   deskVista(); if (foco) foco();
 }
-let pqFiltro = 'todas', pqAberta = null;
-const pqVisivel = p => pqFiltro === 'todas' || (pqFiltro === 'decidir' ? p.e === 'wait' : p.e === 'run');
+let pqFiltro = 'todas', pqAberta = null; const pqResp = {};   // pqResp: a resposta dada aqui a uma pesquisa (opção, pergunta e opções do cartão), para mostrar a confirmação depois que o cartão sai da Mesa
+const pqVisivel = p => pqFiltro === 'todas' || (p.k === pqAberta && !!pqResp[p.k]) || (pqFiltro === 'decidir' ? p.e === 'wait' : p.e === 'run');
 function deskVista() {
   const on = !!D && larga.matches && dentroAgora && deskV === 'pesq', v = $('v-pesq');
   document.body.classList.toggle('pesq-desk', on); v.hidden = !on; if (!on) return;
@@ -379,14 +379,45 @@ function deskVista() {
   }
   pqLeitor(sel, tema);
 }
+/* a decisão da pesquisa que espera o dono: a pergunta e as opções vêm do cartão da Mesa (o pedido ligado); responder usa o mesmo caminho da Mesa (responder → agir) e o cartão sai de lá */
+function pqDecisao(p, card) {
+  const ped = p.ped, resp = pqResp[p.k]; if (!ped && !resp) return null;
+  const q = ped ? (ped.q || ped.t) : resp.q, opcoes = ped ? ped.o || [] : resp.o, esc = resp?.r;
+  const s = el('section', 'pq2-dec'), top = el('div', 'pq2-dec-t'), h = el('h2', '', `Decisão sua: ${q}`), ns = 'http://www.w3.org/2000/svg', ic = document.createElementNS(ns, 'svg');
+  h.id = 'pq-dec-h'; s.setAttribute('aria-labelledby', 'pq-dec-h');
+  ic.setAttribute('width', 18); ic.setAttribute('height', 18); ic.setAttribute('viewBox', '0 0 24 24'); ic.setAttribute('fill', 'none'); ic.setAttribute('stroke', 'currentColor'); ic.setAttribute('stroke-width', 2); ic.setAttribute('aria-hidden', 'true');
+  const c1 = document.createElementNS(ns, 'circle'), c2 = document.createElementNS(ns, 'path'); c1.setAttribute('cx', 12); c1.setAttribute('cy', 12); c1.setAttribute('r', 9); c2.setAttribute('d', 'M12 7v6M12 17h.01'); ic.append(c1, c2);
+  const lk = btn('lk', 'Está na Mesa', () => {
+    const k = `${p.j}/${p.pedido}`; cur = p.j; fr = null; open = k; irDesk('mesa'); draw();
+    const y = $('b' + k); if (y) { ir(y); y.focus({ preventScroll: true }); }
+  }); lk.title = 'Abre o cartão desta pergunta na Mesa.';
+  top.append(ic, h, lk); s.append(top);
+  if (opcoes.length) {
+    const o = el('div', 'pq2-ops');
+    opcoes.forEach(({ r, c }) => {
+      const b = btn('pq2-op', '', () => { pqResp[p.k] = { r, q, o: opcoes }; responder(ped, r); $('pq-conf')?.focus({ preventScroll: true }); });
+      b.append(r); if (c) b.append(el('small', '', c));
+      if (resp) { b.disabled = true; b.setAttribute('aria-pressed', r === esc); }
+      o.append(b);
+    });
+    s.append(o);
+  } else s.append(el('p', 'muted small', 'Esta pergunta se responde na Mesa.'));
+  if (resp) {
+    const rc = card?.rc, t = rc === 'falha' ? RC.falha : rc === 'pend' ? `Enviando a resposta ao Poulenc: ${esc}. Dá para desfazer pelo aviso.` : `Resposta enviada ao Poulenc: ${esc}. O cartão sai da Mesa.`;
+    const m = el('div', 'pq2-conf', t); m.id = 'pq-conf'; m.tabIndex = -1; m.setAttribute('role', 'status'); s.append(m);
+  }
+  return s;
+}
 function pqLeitor(p, tema) {
-  const c = $('pq-leitor'), sig = JSON.stringify([p, tema]);
+  const c = $('pq-leitor'), card = p && p.pedido ? P.find(x => x.k === `${p.j}/${p.pedido}`) : null, sig = JSON.stringify([p, tema, p && pqResp[p.k], card?.rc, card?.s]);
   if (c._sig === sig) return; c._sig = sig;
   if (!p) { c.replaceChildren(el('p', 'muted', 'Nenhuma pesquisa para ler.')); return; }
+  if (p.ped) delete pqResp[p.k];   // o cartão voltou a esperar (desfez): a decisão volta inteira
   const ap = p.apontamentos || [], n = ap.length, q = quandoCurto(p.em || p.criada), cab = el('div', 'pq2-cab'), meta = el('div', 'pq2-meta');
-  meta.append(el('span', 'pq2-tag', tema), el('span', '', `${p.s === 'concluida' ? (q === 'hoje' ? 'Concluída hoje' : 'Concluída em ' + q) : 'Em andamento'} · ${n ? plural(n, 'apontamento', 'apontamentos') : 'sem apontamentos'}`));
+  const sit = `${p.s === 'concluida' ? (q === 'hoje' ? 'Concluída hoje' : 'Concluída em ' + q) : 'Em andamento'} · ${n ? plural(n, 'apontamento', 'apontamentos') : 'sem apontamentos'}`;
+  meta.append(el('span', 'pq2-tag', tema)); if (p.e === 'wait') meta.append(el('b', 'pq2-esp', 'Espera você')); meta.append(el('span', p.e === 'wait' ? 'pq2-sec2' : '', sit));
   const h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h'; cab.append(meta, h); if (p.resposta) cab.append(el('p', 'pq2-resp', p.resposta));
-  const nos = [cab];
+  const nos = [cab], dec = pqDecisao(p, card); if (dec) nos.push(dec);
   if (p.resultado) { const s = el('section', 'pq2-sec'), t = el('h3', '', 'Resultado'); s.append(t, el('p', 'pq2-res', p.resultado)); nos.push(s); }
   const s = el('section', 'pq2-sec'), t = el('h3', '', 'Apontamentos'); s.append(t);
   if (n) { const ol = el('ol', 'pq2-ap'); ap.forEach(a => { const li = el('li'), pt = el('span', 'pq2-pt'), tx = el('span'), d = el('time', '', `${quandoCurto(a.em)} · ${hh(Date.parse(a.em))}`); d.dateTime = a.em; pt.append(el('i'), el('b')); tx.append(d, el('span', '', a.texto)); li.append(pt, tx); ol.append(li); }); s.append(ol); }

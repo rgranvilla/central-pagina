@@ -300,6 +300,10 @@ body.pesq-desk .vpesq{display:grid;grid-template-columns:72px minmax(280px,320px
 .pq2-est{margin-top:auto}.pq2-est.aviso{color:var(--warn)}.pq2-est.falha{color:var(--bad)}
 .pq2-leitor{max-width:980px;padding:28px 40px 48px;margin:0;display:flex;flex-direction:column;gap:26px;min-width:0}
 .pq2-cab{display:grid;gap:10px}.pq2-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}.pq2-tag{border:1px solid var(--line);border-radius:6px;padding:1px 8px}
+.pq2-esp{color:var(--warn);font-weight:600}.pq2-sec2{color:var(--muted)}
+.pq2-dec{border:1px solid var(--warn);background:var(--warn-soft);border-radius:14px;padding:18px 20px;display:grid;gap:12px}.pq2-dec-t{display:flex;align-items:center;gap:10px;color:var(--warn)}.pq2-dec-t h2{margin:0;font-size:16px;color:var(--fg);flex:1;min-width:0}.pq2-dec-t h2::before{display:none}.pq2-dec-t .lk{font-size:13px;min-height:32px;margin-left:auto;flex:none}
+.pq2-ops{display:flex;flex-wrap:wrap;gap:8px}.pq2-op{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--warn);background:none;font-weight:600;text-align:left}.pq2-op small{display:block;font-weight:400;color:var(--muted);font-size:13px}.pq2-op:hover:not(:disabled){background:var(--sunk)}.pq2-op:disabled{cursor:default;opacity:.55}.pq2-op[aria-pressed=true]{opacity:1;background:var(--warn);color:var(--bg)}.pq2-op[aria-pressed=true] small{color:inherit}
+.pq2-conf{font-size:13px;color:var(--warn)}.pq2-conf:focus,.pq2-conf:focus-visible{outline:0}
 .pq2-h{font:600 30px/1.2 var(--display);margin:0;display:block}.pq2-h::before{display:none}.pq2-resp{font-size:19px;line-height:1.5;max-width:64ch}
 .pq2-sec{display:grid;gap:12px}.pq2-sec h3{margin:0;font:600 18px var(--display)}.pq2-res{white-space:pre-line;max-width:68ch;line-height:1.5}
 .pq2-ap{margin:0;padding:0;list-style:none;display:grid}.pq2-ap li{display:flex;gap:12px;padding-bottom:14px}.pq2-ap li>span:last-child{display:grid;gap:2px;line-height:1.45;min-width:0;overflow-wrap:anywhere}.pq2-ap time{font-size:12px;color:var(--muted)}
