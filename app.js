@@ -386,7 +386,7 @@ function deskVista() {
       const caixa = el('section', 'pq2-g'), ul = el('ul', 'pq2-u'); caixa.setAttribute('aria-label', g.n);
       caixa.append(el('div', 'pq2-n', g.n + (cur === 'all' && J.length > 1 ? ' · ' + nome(g.j) : '')));
       g.l.forEach(p => {
-        const li = el('li'), b = btn('pq2-r ' + p.e, '', () => { pqAberta = p.k; deskVista(); }), m = el('span', 'pq2-m'), q = quandoCurto(p.em || p.criada);
+        const li = el('li'), b = btn('pq2-r ' + p.e, '', () => { pqAberta = p.k; deskVista(); PF.listaVez(false, true); }), m = el('span', 'pq2-m'), q = quandoCurto(p.em || p.criada);
         b.dataset.k = p.k; if (p.k === pqAberta) b.setAttribute('aria-current', 'true');
         m.append(el('i'), p.fila ? PF.rotuloFila(p) : `${SP[p.e][1]}${q ? ' · ' + q : ''}`); const nv = PF.novas(p); if (nv) m.append(el('span', 'pq2-nova', nv === 1 ? '1 resposta nova' : `${nv} respostas novas`));
         b.append(el('span', 'pq2-t', p.titulo), m); li.append(b); ul.append(li);
@@ -436,7 +436,7 @@ function pqLeitor(p, tema) {
   const ap = p.apontamentos || [], n = ap.length, q = quandoCurto(p.em || p.criada), cab = el('div', 'pq2-cab'), meta = el('div', 'pq2-meta');
   const sit = `${p.s === 'concluida' ? (q === 'hoje' ? 'Concluída hoje' : 'Concluída em ' + q) : 'Em andamento'} · ${n ? plural(n, 'apontamento', 'apontamentos') : 'sem apontamentos'}`;
   meta.append(el('span', 'pq2-tag', tema)); if (p.e === 'wait') meta.append(el('b', 'pq2-esp', 'Espera você')); meta.append(el('span', p.e === 'wait' ? 'pq2-sec2' : '', sit));
-  const h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h'; cab.append(meta, h); if (p.resposta) cab.append(el('p', 'pq2-resp', p.resposta));
+  const h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h'; h.tabIndex = -1; cab.append(meta, h); if (p.resposta) cab.append(el('p', 'pq2-resp', p.resposta));
   const nos = [cab], dec = pqDecisao(p, card); if (dec) nos.push(dec);
   if (p.resultado) { const s = el('section', 'pq2-sec'), t = el('h3', '', 'Resultado'); s.append(t, el('p', 'pq2-res', p.resultado)); nos.push(s); }
   const s = el('section', 'pq2-sec'), t = el('h3', '', 'Apontamentos'); s.append(t);

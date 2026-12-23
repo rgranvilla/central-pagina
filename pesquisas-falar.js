@@ -14,7 +14,7 @@ const PF = (() => {
   const ROTULO = { aprofundar: 'Aprofundar', perguntar: 'Perguntar', sugerir: 'Sugerir', nova: 'Nova' };
   const NOTA_APROFUNDAR = 'A pesquisa volta para "Em andamento" quando o Poulenc reabrir.';
   const ERRO_SIGILO = 'Não enviado: o texto parece ter CPF, CNPJ ou número de processo; tire o dado e envie de novo.';
-  const VISTA = 'central.pesquisas.respostas.vistas', MINIMO = { leitor: 400 }, TRECHO = 400;
+  const VISTA = 'central.pesquisas.respostas.vistas', MINIMO = { leitor: 480 }, TRECHO = 400;
   const S = {};            // rascunho por pesquisa: { aba, texto, sobre, erro }
   let atual = null, sel = null, sigHis = null, aberta = false, origemJanela = null;   // atual: chave da pesquisa que a coluna mostra; aberta: coluna recolhida aberta por cima
 
@@ -92,7 +92,7 @@ const PF = (() => {
 
   /* ---------- a leitura de um item da fila ---------- */
   function leitorFila(p, tema) {
-    const cab = el('div', 'pq2-cab'), meta = el('div', 'pq2-meta'), h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h';
+    const cab = el('div', 'pq2-cab'), meta = el('div', 'pq2-meta'), h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h'; h.tabIndex = -1;
     meta.append(el('span', 'pq2-tag', tema), el('span', 'pq2-sec2', rotuloFila(p))); cab.append(meta, h);
     const s = el('section', 'pq2-sec'), q = el('p', 'pq2-res', p.texto); s.append(el('h3', '', 'A pergunta'), q);
     const nos = [cab, s];
@@ -125,11 +125,20 @@ const PF = (() => {
   function cabe() {   // as larguras são as do CSS: menu 292 (ou 68), lista 320 (280 abaixo de 1440), coluna 320 (300 abaixo de 1440), margem da conversa 536 (392 abaixo de 1700)
     const e = C.espaco(), larga = innerWidth >= 1440; return innerWidth - e.conv - (e.menu ? 68 : 292) - (larga ? 320 : 280) - (larga ? 320 : 300) >= MINIMO.leitor;
   }
+  const LEITOR_MIN = 480;   // com a Conversa geral aberta a leitura não fica abaixo disto: antes de tudo a lista sai de cena
   function reposicionar() {
-    const a = $('pq-falar'); if (!a || !C || !a._ok) return; const rec = !cabe();
+    const a = $('pq-falar'); if (!a || !C || !a._ok) return; const e = C.espaco(), lista = innerWidth >= 1440 ? 320 : 280;
+    const semLista = e.conv > 0 && innerWidth - e.conv - (e.menu ? 68 : 292) - lista < LEITOR_MIN; if (!semLista) listaVez = false;
+    document.body.classList.toggle('pq-lista-oculta', semLista); document.body.classList.toggle('pq-lista-vez', semLista && listaVez);
+    const rec = semLista || !cabe();
     document.body.classList.toggle('pq3-recolhida', rec); if (!rec) aberta = false;
     a.classList.toggle('aberta', rec && aberta); $('pq3-abrir').hidden = !rec || aberta; $('pq3-fechar').hidden = !rec;
     $('pq3-abrir').setAttribute('aria-expanded', String(rec && aberta));
+  }
+  let listaVez = false;
+  function vezDaLista(sim, foco) {
+    const oculta = document.body.classList.contains('pq-lista-oculta'); listaVez = sim; reposicionar();
+    if (foco && oculta) (sim ? document.querySelector('#pq-grupos .pq2-r[aria-current=true]') || $('pq-pedir') : $('pq-h'))?.focus({ preventScroll: true });
   }
   function montarSkeleton() {
     const a = $('pq-falar'); if (a._ok) return; a._ok = true;
@@ -187,7 +196,7 @@ const PF = (() => {
       const so = el('div', 'pq3-sobre'), q = el('span', 'pq3-sobre-t'); q.append(el('span', 'muted', 'Sobre: '), el('b', '', r.sobre)); q.title = r.sobre;
       const x = btn('lk', 'tirar', () => { r.texto = $('pq3-texto').value; r.sobre = ''; montarComposer(); $('pq3-texto').focus(); }); x.id = 'pq3-tirar'; x.setAttribute('aria-label', 'Tirar o trecho citado'); so.append(q, x); pn.append(so);
     }
-    const tx = el('textarea'); tx.id = 'pq3-texto'; tx.rows = 4; tx.maxLength = 4000; tx.placeholder = t[3]; tx.setAttribute('aria-label', t[3]); tx.value = r.texto;
+    const tx = el('textarea'); tx.id = 'pq3-texto'; tx.rows = 3; tx.maxLength = 4000; tx.placeholder = t[3]; tx.setAttribute('aria-label', t[3]); tx.value = r.texto;
     const err = el('p', 'pq3-err', r.erro); err.id = 'pq3-err'; err.setAttribute('role', 'alert'); err.hidden = !r.erro; if (r.erro) { tx.setAttribute('aria-invalid', 'true'); tx.setAttribute('aria-describedby', 'pq3-err'); }
     tx.oninput = () => { r.texto = tx.value; if (r.erro) { r.erro = ''; err.hidden = true; tx.removeAttribute('aria-invalid'); tx.removeAttribute('aria-describedby'); } };
     tx.onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); enviar(); } };
@@ -247,7 +256,7 @@ const PF = (() => {
   }
   function ligarJanela() {
     const f = $('pq-novo'); if (!f || f._ok) return; f._ok = true;
-    $('pq-pedir').onclick = () => abrirNovo(); $('pqn-cancelar').onclick = () => fecharNovo();
+    $('pq-pedir').onclick = () => abrirNovo(); $('pq-voltar').onclick = () => vezDaLista(true, true); $('pqn-cancelar').onclick = () => fecharNovo();
     $('pqn-form').onsubmit = e => { e.preventDefault(); enviarNovo(); };
     let baixo = false; f.onpointerdown = e => { baixo = e.target === f; }; f.onclick = e => { if (e.target === f && baixo) fecharNovo(); baixo = false; };
     f.onkeydown = e => {
@@ -259,5 +268,5 @@ const PF = (() => {
   }
 
   const conectar = c => { C = c; ligarJanela(); };
-  return { conectar, pintar, balao, naFila, migrar, novas, visto, leitorFila, rotuloFila, recolher: reposicionar, abrirNovo };
+  return { conectar, listaVez: vezDaLista, pintar, balao, naFila, migrar, novas, visto, leitorFila, rotuloFila, recolher: reposicionar, abrirNovo };
 })();

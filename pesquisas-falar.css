@@ -34,14 +34,14 @@ body.pesq-desk .pq3{display:block;border-left:1px solid var(--line);background:v
 .pq3-desfazer,.pq3-liga{min-height:44px;font-size:13px;text-align:left}.pq3-desfazer{margin-left:auto;min-height:32px}
 .pq3-liga{justify-self:start}
 .pq3-comp{border-top:1px solid var(--line);padding:12px 16px 16px}
-body:not(.cv-aberta) .pq3-comp{padding-bottom:72px}   /* o botão da Conversa geral fica no canto de baixo: o pedido não passa por baixo dele */
+body:not(.cv-aberta) .pq3-comp{padding-bottom:84px}   /* o ícone da Conversa geral fica no canto de baixo (48 px + 16): o pedido não passa por baixo dele */
 .pq3-abas{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .pq3-aba{min-height:44px;border:0;border-right:1px solid var(--line);background:none;font-size:14px;font-weight:500;color:var(--muted)}.pq3-aba:last-child{border-right:0}
 .pq3-aba:hover{color:var(--fg);background:var(--sunk)}.pq3-aba[aria-selected=true]{background:var(--ind-soft);color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 var(--ind)}.pq3-aba:focus-visible{outline-offset:-3px}
 .pq3-pn{display:grid;gap:8px;margin-top:10px}.pq3-desc{line-height:1.45}
 .pq3-sobre{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:0 4px 0 10px;font-size:13px;min-width:0}.pq3-sobre-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pq3-sobre .lk{font-size:13px;flex:none}
-.pq3-pn textarea{width:100%;min-height:92px;resize:vertical}
-.pq3-ac{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}.pq3-nota{flex:1 1 100%;line-height:1.35}.pq3-nota:empty{display:none}.pq3-ac .btn{flex:none;min-width:0;text-align:center;margin-left:auto}
+.pq3-pn textarea{width:100%;min-height:0;resize:vertical}
+.pq3-ac{display:flex;align-items:center;gap:10px}.pq3-nota{flex:1 1 0;min-width:0;font-size:12px;line-height:1.35}.pq3-ac .btn{flex:none;min-width:0;text-align:center;margin-left:auto;padding:8px 12px}
 .pq3-fila-aviso{color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:14px;max-width:64ch}
 
 /* o balão: sempre à vista, apagado; acende no hover e no foco; alvo de 44 px (a margem negativa não aumenta a linha) */
@@ -69,6 +69,23 @@ body.pesq-desk.pq3-recolhida .pq3:not(.aberta) .pq3-painel{display:none}
 body.pesq-desk.pq3-recolhida .pq3.aberta{bottom:0;width:340px;border-left:1px solid var(--line);background:var(--panel);box-shadow:-18px 0 48px #0006}
 body.pesq-desk.pq3-recolhida .pq3.aberta .pq3-painel{height:100%}
 body.pesq-desk.pq3-recolhida .pq3-abrir[hidden]{display:none}
+
+/* na página de Pesquisas a Conversa geral fechada é só o ícone (como na Arquitetura) */
+body.pesq-desk .conversa:not(.aberta){min-width:0;width:48px;height:48px;border-radius:50%;display:grid;place-items:center}
+body.pesq-desk .conversa:not(.aberta) .cv-topo{padding:0}
+body.pesq-desk .conversa:not(.aberta) .cv-tit{padding:0;min-height:48px;width:48px;justify-content:center;position:relative;flex:none}
+body.pesq-desk .conversa:not(.aberta) .cv-tit b,body.pesq-desk .conversa:not(.aberta) .cv-seta{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+body.pesq-desk .conversa:not(.aberta) .cv-tit::before{content:"";width:20px;height:15px;border:2px solid currentColor;border-radius:6px;box-sizing:border-box}
+body.pesq-desk .conversa:not(.aberta) .cv-tit::after{content:"";position:absolute;left:17px;top:30px;width:7px;height:7px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;background:var(--panel);transform:skewY(-30deg) translateY(-1px)}
+body.pesq-desk .conversa:not(.aberta) .cv-tit em{position:absolute;top:3px;right:3px;font-size:10px;padding:0 5px;min-width:16px;text-align:center}
+
+/* Conversa geral aberta e pouco espaço: a lista some atrás do link "Voltar à lista" e a leitura fica com 480 px ou mais */
+.pq-voltar{display:none}
+body.pesq-desk.pq-lista-oculta .vpesq{grid-template-columns:var(--mnw) minmax(0,1fr)}
+body.pesq-desk.pq-lista-oculta .pq2-lista{display:none}
+body.pesq-desk.pq-lista-oculta.pq-lista-vez .pq2-lista{display:flex}
+body.pesq-desk.pq-lista-oculta.pq-lista-vez .pq2-leitor{display:none}
+body.pesq-desk.pq-lista-oculta:not(.pq-lista-vez) .pq-voltar{display:inline-flex;align-items:center;position:absolute;top:16px;left:calc(var(--mnw) + 24px);z-index:4}
 }
 @media(min-width:1280px) and (prefers-color-scheme:dark){.pq2-pedir{background:var(--ind-soft)}}
 @media(min-width:1700px){body.cv-aberta.pesq-desk .vpesq{padding-right:536px}body.pesq-desk.pq3-recolhida.cv-aberta .pq3{right:536px}}
