@@ -391,7 +391,8 @@ function pqDecisao(p, card) {
     const k = `${p.j}/${p.pedido}`; cur = p.j; fr = null; open = k; irDesk('mesa'); draw();
     const y = $('b' + k); if (y) { ir(y); y.focus({ preventScroll: true }); }
   }); lk.title = 'Abre o cartão desta pergunta na Mesa.';
-  top.append(ic, h, lk); s.append(top);
+  const enviada = !!resp && card?.rc !== 'pend' && card?.rc !== 'falha';   // enviada: o cartão saiu da Mesa e o link some; nos 10 s de desfazer ele fica
+  top.append(ic, h); if (!enviada) top.append(lk); s.append(top);
   if (opcoes.length) {
     const o = el('div', 'pq2-ops');
     opcoes.forEach(({ r, c }) => {
