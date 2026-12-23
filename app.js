@@ -9,7 +9,7 @@ const G = [['wait', 'Esperando você', 'Esperando'], ['run', 'Em andamento', 'Fa
 const larga = matchMedia('(min-width:1280px)'), assim = matchMedia('(min-width:1700px)'), cel = matchMedia('(max-width:560px)'); let painelOn = false, dentroAgora = false, vista = 'mesa', aba = 'run'; const lugares = [];
 /* menu lateral: reduzido ou aberto, guardado neste aparelho */
 const MN_CHAVE = 'central.menu.reduzido'; let mnRed = localStorage.getItem(MN_CHAVE) === '1', mnProjAberto = false; const MN = {};
-const mnR = () => painelOn && mnRed;
+const mnR = () => painelOn && (mnRed || (cvAberta && !assim.matches && deskV !== 'mesa'));   // Pesquisas e Arquitetura com a conversa aberta abaixo de 1700 px: o menu vira a faixa estreita, para o conteúdo caber ao lado da conversa de 504 px
 const compacto = () => painelOn || cel.matches;   // cartões e Equipe do desenho novo: no painel (desktop) e no celular
 const GERAL = 'geral';                // a frente de quem não tem outra
 const COR = i => `var(--f${i % 5 + 1})`;
@@ -597,7 +597,7 @@ function conversa() {
   const v = falas(j).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
   if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).ord);
   const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && depoisDe(m, vista)).length;
-  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
+  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); document.body.classList.toggle('mn-red', mnR()); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
   const topo = el('div', 'cv-topo'), t = btn('cv-tit', '', () => { cvAberta = !cvAberta; localStorage.setItem(CV_ABERTA, cvAberta ? '1' : '0'); rolar = true; conversa(); $('cv-tit').focus(); });
   t.id = 'cv-tit'; t.setAttribute('aria-expanded', cvAberta); t.append(el('b', '', 'Conversa'));
   if (naoLidas) { const e = el('em', '', naoLidas); e.setAttribute('aria-label', `${naoLidas} nova${naoLidas > 1 ? 's' : ''}`); t.append(e); }

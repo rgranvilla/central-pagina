@@ -490,5 +490,6 @@ body.arq-desk .conversa:not(.aberta) .cv-tit em{position:absolute;top:3px;right:
 
 @media(max-width:860px){.aq-dec .aq-op small{white-space:normal;overflow:visible}.aq-dec .aq-op:is(:hover,:focus-visible)::after{display:none}}
 /* Conversa aberta: a fileira de sessões só cabe com nome a partir de ~560 px; abaixo disso, só a bolinha com a inicial, e o nome aparece no hover e no foco */
-@container (max-width:600px){body.cv-aberta .equipe button.eq{width:44px;min-height:44px;padding:0;border-radius:50%;justify-content:center;justify-self:start;position:relative}body.cv-aberta .equipe .eq-t{display:none}body.cv-aberta .equipe .eq-i{width:34px;height:34px;font-size:14px}body.cv-aberta .equipe .eq .eq-d{left:auto;right:1px;top:1px}
+@container (max-width:556px){body.cv-aberta .equipe button.eq{width:44px;min-height:44px;padding:0;border-radius:50%;justify-content:center;justify-self:start;position:relative}body.cv-aberta .equipe .eq-t{display:none}body.cv-aberta .equipe .eq-i{width:34px;height:34px;font-size:14px}body.cv-aberta .equipe .eq .eq-d{left:auto;right:1px;top:1px}
 body.cv-aberta .equipe button.eq:is(:hover,:focus-visible)::after{content:attr(data-nome);position:absolute;z-index:7;top:calc(100% + 6px);left:0;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);font:600 13px var(--body);white-space:nowrap;box-shadow:0 6px 18px #0006;pointer-events:none}}
+@media(min-width:1280px){body.cv-aberta.pesq-desk .vpesq{padding-right:536px}}
