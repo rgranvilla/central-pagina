@@ -17,6 +17,7 @@ const MISTURAS = {
   satie: ESTILO === 'dora' ? ['pf_dora'] : ['pf_dora', 'if_sara'],
   poulenc: ['pm_alex', 'am_michael'],
   debussy: ['pm_alex', 'em_alex'],
+  faure: ['am_michael', 'em_alex'],   // provisório (23/12): estilo distinto dos outros dois, até o Ricardo escolher
 };
 /* Modelo híbrido: ao trocar os pedaços, mude a versão (muda o nome dos arquivos e a chave do cache). sha256 da junção aa+ab: a45c2b5b653d... */
 const MODELO = { versao: 'a45c2b5b', partes: [['kokoro-hibrido-a45c2b5b.onnx.parte-aa', 94371840], ['kokoro-hibrido-a45c2b5b.onnx.parte-ab', 69037884]] };
