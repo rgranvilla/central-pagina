@@ -318,7 +318,7 @@ function pesqGrupos(v) {   // por tema; a que espera você sobe, no tema e na li
 }
 function pesquisas() {
   const c = $('s-pesq'), v = pesqItens(), conta = (l, e) => l.filter(p => p.e === e).length;
-  c.hidden = !v.length; if (!v.length) return;
+  c.hidden = !v.length || larga.matches; if (c.hidden) return;   // a partir de 1280 px a leitura é a tela de Pesquisas; abaixo disso a seção segue aqui
   const grupos = pesqGrupos(v);
   const caixa = el('div', 'pq-g');
   grupos.forEach(g => {
@@ -351,23 +351,49 @@ function irDesk(v, foco) {
   deskV = v; history.replaceState(null, '', v === 'pesq' ? '#pesquisas' : location.pathname + location.search); scrollTo({ top: 0 });
   deskVista(); if (foco) foco();
 }
+let pqFiltro = 'todas', pqAberta = null;
+const pqVisivel = p => pqFiltro === 'todas' || (pqFiltro === 'decidir' ? p.e === 'wait' : p.e === 'run');
 function deskVista() {
   const on = !!D && larga.matches && dentroAgora && deskV === 'pesq', v = $('v-pesq');
   document.body.classList.toggle('pesq-desk', on); v.hidden = !on; if (!on) return;
   const n = V().filter(p => p.s === 'wait').length, m = $('tr-mesa');
   m.setAttribute('aria-label', n ? `Mesa, ${n} ${n > 1 ? 'esperam' : 'espera'}` : 'Mesa'); m.title = m.getAttribute('aria-label'); $('tr-mesa-n').hidden = !n;
-  const itens = pesqItens(), c = $('pq-grupos');
-  if (!itens.length) { c.replaceChildren(el('p', 'muted vazio', 'Nenhuma pesquisa ainda.')); return; }
-  c.replaceChildren(...pesqGrupos(itens).map(g => {
-    const caixa = el('section', 'pq2-g'), ul = el('ul', 'pq2-u'); caixa.setAttribute('aria-label', g.n);
-    caixa.append(el('div', 'pq2-n', g.n + (cur === 'all' && J.length > 1 ? ' · ' + nome(g.j) : '')));
-    g.l.forEach(p => {
-      const li = el('li', 'pq2-r ' + p.e), m = el('span', 'pq2-m'), q = quandoCurto(p.em || p.criada);
-      m.append(el('i'), `${SP[p.e][1]}${q ? ' · ' + q : ''}`); li.append(el('span', 'pq2-t', p.titulo), m); ul.append(li);
-    });
-    caixa.append(ul); return caixa;
-  }));
+  document.querySelectorAll('.pq2-f').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === pqFiltro));
+  const itens = pesqItens(), grupos = pesqGrupos(itens.filter(pqVisivel)), flat = grupos.flatMap(g => g.l), c = $('pq-grupos');
+  if (!flat.some(p => p.k === pqAberta)) pqAberta = flat[0]?.k || null;   // sem escolha (ou a escolhida saiu do filtro): a primeira da lista
+  const sel = flat.find(p => p.k === pqAberta), tema = grupos.find(g => g.l.includes(sel))?.n || '';
+  const sigL = JSON.stringify([pqFiltro, pqAberta, cur, grupos.map(g => [g.n, g.l.map(p => [p.k, p.e, p.em, p.criada, p.titulo])])]);
+  if (c._sig !== sigL) {   // só redesenha o que mudou: o foco e a posição ficam
+    c._sig = sigL; const foco = c.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+    c.replaceChildren(...(!itens.length ? [el('p', 'muted vazio', 'Nenhuma pesquisa ainda.')] : !flat.length ? [el('p', 'muted vazio', 'Nenhuma pesquisa neste filtro.')] : grupos.map(g => {
+      const caixa = el('section', 'pq2-g'), ul = el('ul', 'pq2-u'); caixa.setAttribute('aria-label', g.n);
+      caixa.append(el('div', 'pq2-n', g.n + (cur === 'all' && J.length > 1 ? ' · ' + nome(g.j) : '')));
+      g.l.forEach(p => {
+        const li = el('li'), b = btn('pq2-r ' + p.e, '', () => { pqAberta = p.k; deskVista(); }), m = el('span', 'pq2-m'), q = quandoCurto(p.em || p.criada);
+        b.dataset.k = p.k; if (p.k === pqAberta) b.setAttribute('aria-current', 'true');
+        m.append(el('i'), `${SP[p.e][1]}${q ? ' · ' + q : ''}`); b.append(el('span', 'pq2-t', p.titulo), m); li.append(b); ul.append(li);
+      });
+      caixa.append(ul); return caixa;
+    })));
+    if (foco) c.querySelector(`[data-k="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
+  }
+  pqLeitor(sel, tema);
 }
+function pqLeitor(p, tema) {
+  const c = $('pq-leitor'), sig = JSON.stringify([p, tema]);
+  if (c._sig === sig) return; c._sig = sig;
+  if (!p) { c.replaceChildren(el('p', 'muted', 'Nenhuma pesquisa para ler.')); return; }
+  const ap = p.apontamentos || [], n = ap.length, q = quandoCurto(p.em || p.criada), cab = el('div', 'pq2-cab'), meta = el('div', 'pq2-meta');
+  meta.append(el('span', 'pq2-tag', tema), el('span', '', `${p.s === 'concluida' ? (q === 'hoje' ? 'Concluída hoje' : 'Concluída em ' + q) : 'Em andamento'} · ${n ? plural(n, 'apontamento', 'apontamentos') : 'sem apontamentos'}`));
+  const h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h'; cab.append(meta, h); if (p.resposta) cab.append(el('p', 'pq2-resp', p.resposta));
+  const nos = [cab];
+  if (p.resultado) { const s = el('section', 'pq2-sec'), t = el('h3', '', 'Resultado'); s.append(t, el('p', 'pq2-res', p.resultado)); nos.push(s); }
+  const s = el('section', 'pq2-sec'), t = el('h3', '', 'Apontamentos'); s.append(t);
+  if (n) { const ol = el('ol', 'pq2-ap'); ap.forEach(a => { const li = el('li'), pt = el('span', 'pq2-pt'), tx = el('span'), d = el('time', '', `${quandoCurto(a.em)} · ${hh(Date.parse(a.em))}`); d.dateTime = a.em; pt.append(el('i'), el('b')); tx.append(d, el('span', '', a.texto)); li.append(pt, tx); ol.append(li); }); s.append(ol); }
+  else s.append(el('p', 'muted', 'Ainda sem apontamentos.'));
+  nos.push(s); c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(...nos);
+}
+document.querySelectorAll('.pq2-f').forEach(b => { b.onclick = () => { pqFiltro = b.dataset.f; deskVista(); }; });
 $('tr-mesa').onclick = () => irDesk('mesa', () => document.querySelector('.p-nav button')?.focus({ preventScroll: true }));
 $('tr-and').onclick = () => { irDesk('mesa'); const e = $('s-run'); if (e) { ir(e); e.tabIndex = -1; e.focus({ preventScroll: true }); } };
 addEventListener('hashchange', () => { deskV = location.hash === '#pesquisas' ? 'pesq' : 'mesa'; deskVista(); });
@@ -826,7 +852,7 @@ function linhaEstado() {
 }
 function pintarEstado() {
   pintarCfg();
-  const e = $('estado'), l = linhaEstado(), q = $('pq-estado'); q.textContent = l.t; q.classList.toggle('aviso', !!l.aviso); q.classList.toggle('falha', !!l.falha);
+  const e = $('estado'), l = linhaEstado(), q = $('pq-estado'); { const ref = Math.max(okAte || 0, Fonte.lidoEm || 0); q.textContent = l.aviso && ref ? `Último dado às ${hh(ref)}` : l.t; q.classList.toggle('aviso', !!l.aviso); q.classList.toggle('falha', !!l.falha); q.classList.toggle('ao-vivo', !!l.vivo); }
   e.textContent = l.t; e.title = l.dica || ''; e.classList.toggle('falha', !!l.falha); e.classList.toggle('aviso', !!l.aviso); e.classList.toggle('ao-vivo', !!l.vivo);
   const f = faixaAtual(), z = $('faixa');
   if (f?.queda) { semVista = true; filaVista = new Set([...filaVista, ...guardados().map(i => i.id)]); }

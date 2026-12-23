@@ -81,10 +81,11 @@
   </nav>
   <aside class="pq2-lista" aria-label="Pesquisas">
     <div class="pq2-top"><span class="pq2-av" aria-hidden="true">P</span><div><h1 id="pq-tit" tabindex="-1">Pesquisas</h1><div class="muted small">do Poulenc, separadas dos pedidos</div></div></div>
+    <div role="group" aria-label="Filtrar" class="pq2-fs"><button type="button" class="pq2-f" data-f="todas" aria-pressed="true">Todas</button><button type="button" class="pq2-f" data-f="decidir" aria-pressed="false">Para decidir</button><button type="button" class="pq2-f" data-f="andando" aria-pressed="false">Em andamento</button></div>
     <div id="pq-grupos" class="pq2-gs"></div>
     <p id="pq-estado" class="muted small pq2-est"></p>
   </aside>
-  <main class="pq2-leitor"><p class="muted">A leitura da pesquisa chega na próxima etapa.</p></main>
+  <main class="pq2-leitor" id="pq-leitor" aria-label="Leitura da pesquisa"></main>
 </div>
 <section id="conversa" class="conversa" aria-label="Conversa" hidden></section>
 <button class="btn go fab" id="fab" hidden>Pedir</button>
