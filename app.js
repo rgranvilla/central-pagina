@@ -996,7 +996,9 @@ const PADRAO = 'https://central.devtrails.com.br', ESPERA_TESTE = 20000;
 const ent = { vista: 'chave', fase: 'vazio', alterar: false, end: '', ocupado: false, timer: 0 };   // fase: vazio | testando | recusada | fora | aviso
 const semEsquema = u => u.replace(/^https:\/\//, ''), padraoEnd = () => Dados.servidor.mesmaOrigem() || PADRAO;
 const hostDe = u => { try { return new URL(u).host; } catch { return u; } };
-function porta(on) { $('porta').hidden = !on; document.body.classList.toggle('entrando', on); if (!on) clearTimeout(ent.timer); }
+/* o cérebro do cabeçalho é um só: na entrada ele vem para o cartão (pequeno) e volta ao cabeçalho quando a pessoa entra */
+function cerebro(naPorta) { const b = $('brain'); if (naPorta) $('ent-cer').append(b); else document.querySelector('.brand').prepend(b); }
+function porta(on) { cerebro(on); $('porta').hidden = !on; document.body.classList.toggle('entrando', on); if (!on) clearTimeout(ent.timer); }
 function entReset() {
   clearTimeout(ent.timer); Object.assign(ent, { vista: 'chave', fase: 'vazio', alterar: false, ocupado: false, end: Dados.servidor.endereco() || padraoEnd() });
   $('ent-chave').value = ''; $('chave').value = ''; ['ent-chave', 'chave'].forEach(i => { $(i).type = 'password'; }); ['ent-ver', 'res-ver'].forEach(i => { $(i).textContent = 'Mostrar'; $(i).setAttribute('aria-pressed', 'false'); });
@@ -1012,7 +1014,7 @@ function resMsg(forte, resto) { aviso('res-msg', 'err', forte, resto); }
 function pintarPorta() {
   const chave = ent.vista === 'chave', testando = ent.fase === 'testando', fora = ent.fase === 'fora', bt = $('ent-ir');
   $('entrada').hidden = !chave; $('entrar').hidden = chave; $('ent-sub').textContent = chave ? 'Entre para ver a sua mesa' : 'Reserva do GitHub';
-  document.querySelector('.ent-cer').classList.toggle('cinza', chave && fora);
+  const cer = $('brain'), cinza = chave && fora; if (cer.classList.contains('cinza') !== cinza) { cer.classList.toggle('cinza', cinza); cer.dispatchEvent(new Event('tema')); }
   const f = $('ent-chave').parentNode; f.classList.toggle('err', ent.fase === 'recusada'); f.classList.toggle('off', testando); $('ent-chave').readOnly = testando; $('ent-ver').disabled = testando;
   bt.classList.toggle('espera', testando); bt.setAttribute('aria-disabled', testando); bt.replaceChildren(...(testando ? [el('span', 'ent-spin'), 'Conferindo a chave…'] : [fora ? 'Tentar agora' : 'Entrar']));
   $('ent-end-grp').hidden = !ent.alterar; $('ent-srv').hidden = ent.alterar;
@@ -1042,7 +1044,7 @@ async function conferir(auto) {
   if (st === 401) { ent.fase = 'recusada'; entMsg('err', 'O servidor não aceitou esta chave.', 'Confira se copiou inteira e tente de novo.'); }
   else if (st === 403) { ent.fase = 'recusada'; entMsg('err', 'Esta chave não tem permissão.', 'Confira se é a chave de dono.'); }
   else if (st === 429) { ent.fase = 'aviso'; entMsg('warn', 'Muitas tentativas.', 'Espere um instante e tente de novo.'); }
-  else if (st === 0 || st >= 500) { ent.fase = 'fora'; entMsg('warn', 'O servidor não respondeu.', `A chave não foi conferida. Tento de novo sozinha em ${ESPERA_TESTE / 1000} s.`); agendarTeste(); }
+  else if (st === 0 || st >= 500) { ent.fase = 'fora'; entMsg('warn', 'O servidor não respondeu.', `A chave não foi conferida. Tento de novo, sozinha, a cada ${ESPERA_TESTE / 1000} s.`); agendarTeste(); }
   else { ent.fase = 'aviso'; entMsg('warn', 'O servidor não aceitou o pedido.', 'A chave não foi conferida. Tente de novo.'); }
   pintarPorta(); if (!auto) $('ent-chave').focus({ preventScroll: true });
 }

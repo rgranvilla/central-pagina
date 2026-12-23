@@ -232,8 +232,9 @@ body:has(.conversa:not(.aberta)) main{padding-bottom:88px}
 body.cel:has(.conversa:not(.aberta)) main{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 
 /* entrada: a chave do servidor é o caminho; a reserva do GitHub é a exceção */
-body.entrando header,body.entrando #faixa{display:none}body.entrando main{grid-template-columns:minmax(0,1fr)}
-.ent{width:min(26rem,100%);justify-self:center;margin:6vh 0 0;display:grid;gap:12px;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+body.entrando header,body.entrando #faixa{display:none}body.entrando main{grid-template-columns:minmax(0,1fr);min-height:100vh;min-height:100dvh;align-content:center;padding-bottom:16vh}   /* perto do meio da janela, com mais ar embaixo que em cima */
+.ent-cer{flex:none;width:72px;height:52px}.ent-cer canvas{display:block;width:72px;height:52px;margin:0;cursor:default}#brain.cinza{--f1:var(--field);--f2:var(--field);--f3:var(--field);--f4:var(--field);--f5:var(--field)}
+.ent{width:min(26rem,100%);justify-self:center;margin:0;display:grid;gap:12px;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .ent-top{display:flex;align-items:center;gap:12px;margin-bottom:6px}.ent-h{font:600 24px/1.1 var(--display)}.ent-sub{font-size:13px;color:var(--muted);margin-top:2px}
 .ent-f{display:grid;gap:12px;min-width:0}.ent-grp{display:grid;gap:6px;min-width:0}.ent-lb{font-size:13px;font-weight:600}
 .ent-fld{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--field);border-radius:8px;background:var(--bg)}.ent-fld:focus-within{outline:2px solid var(--accent);outline-offset:2px}
@@ -249,6 +250,4 @@ body.entrando header,body.entrando #faixa{display:none}body.entrando main{grid-t
 .ent-alt{display:grid;gap:4px;justify-items:start}.ent-alt .lk{padding:0}.ent-alt.hi{padding:10px 12px;border:1px solid var(--warn);border-radius:8px;background:var(--warn-soft)}.ent-alt .lk[aria-disabled=true]{opacity:.45;cursor:default}
 .ent-msg{font-size:13px;line-height:1.45;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--sunk);overflow-wrap:anywhere}.ent-msg b{color:var(--fg)}
 .ent-msg.err{border-color:var(--bad);background:var(--bad-soft)}.ent-msg.err b{color:var(--bad)}.ent-msg.warn{border-color:var(--warn);background:var(--warn-soft)}.ent-msg.warn b{color:var(--warn)}
-.ent-cer ellipse{fill:none;stroke-width:1;stroke-dasharray:1 4}.ent-cer .e1{stroke:var(--accent)}.ent-cer .e2{stroke:var(--f2)}.ent-cer .c1{fill:var(--accent)}.ent-cer .c2{fill:var(--f2)}.ent-cer .c3{fill:var(--warn)}
-.ent-cer.cinza ellipse{stroke:var(--field)}.ent-cer.cinza circle{fill:var(--field)}
-@media(max-width:560px){.ent{margin-top:2vh;padding:20px;border-radius:12px}.ent-fld{min-height:48px}.ent-btn{min-height:48px;font-size:15px}.ent-fld input{font-size:16px}}
+@media(max-width:560px){body.entrando main{align-content:start;min-height:0;padding-bottom:80px}.ent{margin-top:2vh;padding:20px;border-radius:12px}.ent-fld{min-height:48px}.ent-btn{min-height:48px;font-size:15px}.ent-fld input{font-size:16px}}

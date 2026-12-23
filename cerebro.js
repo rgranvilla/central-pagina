@@ -73,5 +73,6 @@ function Brain3D(c,{n=900,big=false}={}){
  c.addEventListener('pointermove',e=>{if(!drag)return;ry=drag[2]+(e.clientX-drag[0])*.01;rx=Math.max(-1.2,Math.min(.8,drag[3]+(e.clientY-drag[1])*.01))});
  c.addEventListener('pointerup',()=>drag=null);
  N.forEach(v=>v.h=M()*.25);new IntersectionObserver(e=>on=e[0].isIntersecting).observe(c);theme();requestAnimationFrame(tick);
+ c.addEventListener('tema',theme);   /* a entrada pede as cores de novo ao ficar cinza */
  return{fx:k=>FXK[k](performance.now()),fire:k=>fire(k,performance.now()),nodes:N.length,links:L.length}}
 Brain3D(document.getElementById('brain'),{n:1400})})();
