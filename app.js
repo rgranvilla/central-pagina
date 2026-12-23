@@ -381,7 +381,11 @@ const tamanho = n => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB`
 const nomeDeArquivo = n => (n || 'arquivo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_').slice(-80);
 /* baixa uma vez e guarda o endereço local do arquivo */
 function urlDe(x) {
-  if (!urls.has(x.caminho)) urls.set(x.caminho, Dados.arquivo(x.caminho, x.tipo).then(b => URL.createObjectURL(b), e => { urls.delete(x.caminho); throw e; }));   // falha não fica guardada: a próxima vez tenta de novo
+  if (!urls.has(x.caminho)) urls.set(x.caminho, Dados.arquivo(x.caminho, x.tipo).then(b => URL.createObjectURL(b), e => {
+    // falha permanente (não existe, nome inválido, apagado) fica guardada e não é pedida de novo a cada redesenho; falha passageira (rede, 429, 5xx) tenta de novo depois de 30 s
+    if (![400, 404, 410].includes(e.status)) setTimeout(() => urls.delete(x.caminho), 30000);
+    throw e;
+  }));
   return urls.get(x.caminho);
 }
 function anexosDe(m) {
@@ -518,22 +522,24 @@ function conversa() {
   tx.id = 'cv-texto'; tx.rows = 2; tx.maxLength = 4000; tx.placeholder = 'Escreva uma mensagem'; tx.setAttribute('aria-label', 'Mensagem');
   tx.value = draft.conversa || ''; tx.oninput = () => { draft.conversa = tx.value; };
   const enviar = async para => {
-    const x = tx.value.trim(); if (subindo) return; if (!x && !anexosPend.length) { tx.focus(); return; }
+    const bruto = tx.value, x = bruto.trim(); if (subindo) return; if (!x && !anexosPend.length) { tx.focus(); return; }
     if (DOC.test(x)) { dizer('Parece ter CPF, CNPJ ou processo. Isso não vai para a Central.'); return; }
     let anexos = [];
     if (anexosPend.length) {
       subindo = true; conversa(); const base = `${Date.now()}`;
+      const lista = [...anexosPend];   // o que o envio leva é o que estava na tela ao clicar: tirar ou juntar anexos durante o envio não muda esta mensagem
       try {
         // um de cada vez (o servidor aceita 2 envios por chave); cada anexo guarda a chave de idempotência e o resultado, então
         // tentar de novo depois de uma falha não envia outra vez o que já subiu
-        for (const [i, p] of anexosPend.entries()) {
+        for (const [i, p] of lista.entries()) {
           if (!p.res) { p.idem ??= `${base}-${i}-${Math.random().toString(36).slice(2, 10)}`; p.res = await Dados.anexar(j, p.nome, p.f, `${base}-${i}-`, p.idem); }
           urls.set(p.res.caminho, Promise.resolve(p.local)); anexos.push({ nome: p.nome, tipo: p.res.tipo, tamanho: p.res.tamanho, caminho: p.res.caminho });
         }
       } catch (e) { subindo = false; conversa(); dizer(Dados.motivoAnexo(e)); return; }
-      subindo = false; anexosPend = [];
+      subindo = false; anexosPend = anexosPend.filter(p => !lista.includes(p));   // só sai da lista o que foi enviado; o que chegou durante o envio fica
     }
-    delete draft.conversa; rolar = true; Dados.por(j, { tipo: 'conversa', de: 'ricardo', para, texto: x, ...(anexos.length ? { anexos } : {}) }); montar(); draw(); $('cv-texto').focus();
+    if (draft.conversa === bruto) delete draft.conversa;   // texto digitado durante o envio não se perde
+     rolar = true; Dados.por(j, { tipo: 'conversa', de: 'ricardo', para, texto: x, ...(anexos.length ? { anexos } : {}) }); montar(); draw(); $('cv-texto').focus();
   };
   tx.onpaste = e => { if (juntarArquivos(e.clipboardData?.files || [])) e.preventDefault(); };
   c.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); c.classList.add('soltar'); } };
@@ -741,7 +747,10 @@ function verRecusada() {
 /* o que a faixa diz agora; `queda` marca "sem conexão" (para o aviso de volta) */
 function faixaAtual() {
   const S = Dados.servidor, c = S.ativo() ? S.conexao() : null, rec = recusados(), g = guardados().length, agora = Date.now();
+  if (c === 'origem') return { cor: 'bad', t: 'O servidor não aceita esta página (endereço não permitido). Abra a Central pelo endereço do servidor.', curto: 'Endereço da página não aceito.', dica: 'O servidor só responde às páginas que ele conhece.' };
   if (c === 'chave') return { cor: 'bad', t: 'A chave do servidor não vale mais. Informe a chave de novo para voltar ao vivo.', curto: 'A chave do servidor não vale mais.', acao: ['Informar a chave', () => abrirServidor(true)], dica: S.aviso() || 'O servidor recusou a chave.' };
+  const faltaEspaco = guardados().find(i => i.semEspaco);
+  if (faltaEspaco && !rec.length) return { cor: 'warn', t: 'O servidor está sem espaço. As mensagens ficam guardadas neste aparelho e saem quando houver espaço.', curto: 'Servidor sem espaço.', dica: 'A página tenta de novo sozinha.' };
   if (rec.length) {
     const semEspaco = /sem espaço/.test(rec[0].motivo || '');
     return { cor: 'bad', t: semEspaco ? 'O servidor está sem espaço. A mensagem não foi enviada.' : rec.length === 1 ? 'O servidor recusou 1 mensagem. Ela não foi entregue e não será reenviada.' : `O servidor recusou ${rec.length} mensagens. Elas não foram entregues e não serão reenviadas.`, curto: semEspaco ? 'O servidor está sem espaço.' : `O servidor recusou ${plural(rec.length, 'mensagem', 'mensagens')}.`, acaoCurta: 'Ver', acao: [rec.length === 1 ? 'Ver a mensagem' : 'Ver as mensagens', verRecusada], dica: rec[0].tecnico };
@@ -755,7 +764,7 @@ function faixaAtual() {
     if (!(primeira && agora - Fonte.inicio <= LIGAR_ATE)) {
       const quando = Fonte.parada ? '' : Fonte.tentando ? 'Tentando agora…' : Fonte.proxima > agora ? `Nova tentativa em ${faltam(Fonte.proxima - agora)}.` : '';
       const lido = Fonte.lidoEm ? `Mostrando o que foi lido às ${hh(Fonte.lidoEm)}.` : 'Ainda não há nada lido neste aparelho.';
-      return { cor: 'warn', queda: true, curto: `Sem conexão. ${g ? plural(g, 'envio guardado', 'envios guardados') : Fonte.lidoEm ? 'Dados das ' + hh(Fonte.lidoEm) : 'Nada lido ainda'}.`, titulo: 'Sem conexão.', t: `${lido} ${quando}${g ? ` ${plural(g, 'envio guardado', 'envios guardados')} neste aparelho. Saem quando a conexão voltar.` : ''}`.trim(), acao: ['Tentar agora', () => ler(true)], dica: 'Não consegui ler o GitHub. A página tenta de novo sozinha.' };
+      return { cor: 'warn', queda: true, curto: `Sem conexão. ${g ? plural(g, 'envio guardado', 'envios guardados') : Fonte.lidoEm ? 'Dados das ' + hh(Fonte.lidoEm) : 'Nada lido ainda'}.`, titulo: 'Sem conexão.', t: `${lido} ${quando}${g ? ` ${plural(g, 'envio guardado', 'envios guardados')} neste aparelho. Saem quando a conexão voltar.` : ''}`.trim(), acao: ['Tentar agora', () => ler(true)], dica: S.ativo() ? 'A página tenta de novo sozinha.' : 'Não consegui ler o GitHub. A página tenta de novo sozinha.' };
     }
   }
   if (S.ativo() && c !== 'ok' && c !== 'desligado') {
@@ -768,7 +777,7 @@ function faixaAtual() {
 /* a linha de estado: hora do que está na tela e, com o servidor ligado, "Ao vivo" */
 function linhaEstado() {
   const S = Dados.servidor, c = S.ativo() ? S.conexao() : null;
-  if (c === 'chave' && /^Em dia às /.test(estadoTexto)) return { t: estadoTexto.replace(/^Em dia/, 'Parado') };
+  if ((c === 'chave' || c === 'origem') && /^Em dia às /.test(estadoTexto)) return { t: estadoTexto.replace(/^Em dia/, 'Parado') };
   if (!D) return !$('esqueleto').hidden && Date.now() - Fonte.inicio > LIGAR_ATE || Fonte.limite ? { t: 'Nada lido ainda', aviso: true } : { t: estadoTexto, falha: estadoFalha };
   if (Fonte.limite) return { t: `Lido às ${hh(Fonte.lidoEm)}${rel(Fonte.lidoEm)}`, aviso: true };
   if (Fonte.falhas > 0 && Fonte.lidoEm) return { t: `Lido às ${hh(Fonte.lidoEm)}${rel(Fonte.lidoEm)}`, aviso: true };
@@ -894,9 +903,9 @@ async function ler(forcar) {
     Dados.gravarVista();
   } catch (e) {
     if (e.servidor) {   // erro do servidor da Central: a chave do GitHub não tem nada a ver com isso e não se apaga; ligado o servidor, não há volta ao GitHub
-      const recusa = [401, 403].includes(e.status);
-      Fonte.falhas++; Fonte.proxima = Date.now() + esperaDepoisDeFalha(Fonte.falhas); Fonte.parada = recusa;   // chave recusada: não insiste até a chave mudar
-      if (!D) foraDoAr(recusa); else if (recusa) estado('O servidor não aceitou a chave. Confira em Servidor da Central.', true);
+      const recusa = e.status === 401 ? 'chave' : e.status === 403 && e.erro === 'origem' ? 'origem' : '';   // só o 401 é chave; o 403 `origem` é o endereço da página
+      Fonte.falhas++; Fonte.proxima = Date.now() + esperaDepoisDeFalha(Fonte.falhas); Fonte.parada = !!recusa;   // recusado: não insiste até a chave ou o endereço mudar
+      if (!D) foraDoAr(recusa); else if (recusa === 'chave') estado('O servidor não aceitou a chave. Confira em Servidor da Central.', true); else if (recusa) estado('O servidor não aceita o endereço desta página.', true);
     } else if (e.status === 401 || (!D && [403, 404].includes(e.status) && !e.limite)) {
       localStorage.removeItem(Dados.CHAVE); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0 }); mostrar(false);
       estado(e.status === 401 ? 'A chave não vale ou venceu. Cole outra.' : 'Essa chave não abre o repositório. Confira o acesso a Contents, com leitura e escrita.', true);
@@ -914,7 +923,7 @@ async function ler(forcar) {
    e abrir "Servidor da Central" (o rodapé fica à mostra, o resto do app não). */
 function foraDoAr(recusa) {
   $('esqueleto').hidden = true; $('entrar').hidden = true; $('fora').hidden = false; $('app').hidden = false; document.body.classList.add('fora');
-  $('fora-txt').textContent = recusa ? 'O servidor da Central não aceitou a chave. Troque a chave em "Servidor da Central", mais abaixo.' : 'O servidor da Central está fora do ar. Tentando de novo…';
+  $('fora-txt').textContent = recusa === 'origem' ? 'O servidor da Central não aceita o endereço desta página. Abra a Central pelo endereço do servidor.' : recusa ? 'O servidor da Central não aceitou a chave. Troque a chave em "Servidor da Central", mais abaixo.' : 'O servidor da Central está fora do ar. Tentando de novo…';
   $('fora-tentar').hidden = recusa;
 }
 $('fora-tentar').onclick = () => { $('fora-txt').textContent = 'Tentando agora…'; Dados.servidor.tentar(); ler(true); };
@@ -933,6 +942,7 @@ Dados.servidor.aoEvento(() => {
   if (document.activeElement?.id === 'cv-texto') { montar(); conversa(); const t = $('cv-texto'); if (t) { const s = [t.selectionStart, t.selectionEnd]; t.focus({ preventScroll: true }); t.setSelectionRange(...s); } }   // escrevendo na conversa: a lista atualiza, o campo fica como está
   else if (document.activeElement?.matches('input,textarea,select')) montar(); else redesenhar();   // montar() também avisa a voz
 });
+Dados.servidor.aoReligar(() => { Fonte.parada = false; ler(true); });   // chave ou endereço trocados em outra aba
 let conexaoAntes = null;
 Dados.servidor.aoConexao(c => {
   if (conexaoAntes === 'ok' && c !== 'ok') { okAte = Date.now(); quedaDesde = okAte; }
@@ -962,7 +972,11 @@ $('servidor').onsubmit = async e => {
   if (erro) { $('srv-msg').textContent = erro; return; }
   S.configurar($('srv-end').value, chave); $('srv-chave').value = ''; $('srv-msg').textContent = `Testado agora: respondeu em ${S.testeMs()} ms`; situacaoServidor(); ler(true);
 };
-$('srv-desligar').onclick = () => { Dados.servidor.esquecer(); $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor(); pintarEstado(); ler(true); dizer('Servidor desligado. A página volta a usar só o GitHub.'); };
+$('srv-desligar').onclick = () => {
+  Dados.servidor.esquecer(); $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor();
+  if (!Dados.temAcesso()) { D = null; fecharServidor(); mostrar(false); estado('Servidor desligado. Informe a chave do GitHub para continuar.'); return; }   // sem chave do GitHub não há de onde ler: pede a chave
+  pintarEstado(); ler(true); dizer('Servidor desligado. A página volta a usar só o GitHub.');
+};
 /* resposta que ficou na fila: antes de gravar, confere se outra sessão mexeu no cartão enquanto ela esperava */
 const assinatura = (j, id) => { const e = (D?.estado[j] || []).find(([x]) => x === id)?.[1]; return e ? `${e.s}|${(e.l || []).length}|${e.q || ''}` : ''; };
 Dados.aoConferir(i => {

@@ -127,6 +127,7 @@ const Dados = (() => {
   /* a frase para a pessoa quando o anexo não sobe */
   function motivoAnexo(e) {
     if (e.status === 413) return 'O anexo passa de 10 MB.';
+    if (e.status === 429 && e.erro === 'limite_diario') return 'Limite de gravações de hoje atingido. O anexo não subiu; tente amanhã.';
     if (e.status === 429) return 'O servidor está ocupado com outros envios. Tente de novo em instantes.';
     if (e.status === 400 && e.local) return 'O nome desse anexo não vale. Troque o nome do arquivo.';
     if (e.status === 415) return `O servidor não aceita esse tipo de arquivo. Aceita ${Srv.tiposAceitos().join(', ')}.`;
@@ -151,7 +152,7 @@ const Dados = (() => {
     const TIPOS = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', json: 'application/json' };   // o que o servidor aceita como anexo
     const extensao = n => (/\.([A-Za-z0-9]+)$/.exec(n || '') || [])[1]?.toLowerCase() || '';
     const vazio = () => Object.fromEntries(PASTAS.map(p => [p, FORMA[p] === 1 ? null : {}]));
-    let recusada = false, pausaAte = 0, pausaMostra = 0, docs = vazio(), lido = false, erroCarga = null, seq = null, carregando = null, primeira = Promise.resolve(), lider = false, esperaLock = null, aviso = '', ciclo = 0, ctl = null, falhas = 0, conexao = 'desligado', aoEvento = () => {}, aoConexao = () => {};
+    let recusada = false /* false | 'chave' | 'origem' */, aoReligar = () => {}, pausaAte = 0, pausaMostra = 0, docs = vazio(), lido = false, erroCarga = null, seq = null, carregando = null, primeira = Promise.resolve(), lider = false, esperaLock = null, aviso = '', ciclo = 0, ctl = null, falhas = 0, conexao = 'desligado', aoEvento = () => {}, aoConexao = () => {};
     /* Aberta a partir do próprio servidor (https que não é do GitHub Pages, ou a máquina local), o endereço é "esta mesma origem" e só falta a chave.
        No GitHub Pages nada muda: o endereço continua sendo digitado. */
     const mesmaOrigem = () => (location.protocol === 'https:' && !/\.github\.io$/.test(location.hostname)) || /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? location.origin : '';
@@ -170,12 +171,17 @@ const Dados = (() => {
         cache: 'no-store', signal: AbortSignal.timeout(20000), ...resto, ...(corpo !== undefined ? { body: JSON.stringify(corpo) } : {}),
         headers: { Authorization: `Bearer ${chave()}`, Accept: 'application/json', ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}), ...cabecalhos },
       });
-      if (!r.ok) { const c = await r.json().catch(() => null); chaveRecusada(r.status, resto.method); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, detalhe: c?.detalhe, erro: c?.erro }); }
+      if (r.ok) limpar_recusa(); else { const c = await r.json().catch(() => null); chaveRecusada(r.status, c?.erro); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, detalhe: c?.detalhe, erro: c?.erro }); }
       try { return await r.json(); } catch { throw Object.assign(new Error('servidor: resposta cortada'), { status: 502 }); }
     }
-    /* 401 (e 403 numa leitura) é a chave que não vale: daí em diante a página não insiste (nem o fluxo, nem a fila, nem a leitura) até a chave mudar.
-       O 403 de uma gravação é outra coisa (a mensagem é de outra sessão) e não entra aqui. */
-    function chaveRecusada(status, metodo) { if (status === 401 || (status === 403 && (!metodo || metodo === 'GET'))) { recusada = true; mudou('chave'); } }
+    /* Só o 401 diz que a chave não vale. O 403 do servidor é de outra natureza: `proibido` (caminho ou papel, nunca decide pela chave) ou
+       `origem` (a página está num endereço que o servidor não aceita). Nos dois casos de bloqueio a página não insiste (nem o fluxo, nem a fila,
+       nem a leitura) até a chave ou o endereço mudar (inclusive em outra aba) ou uma resposta boa chegar. */
+    function chaveRecusada(status, erro) {
+      if (status === 401) { recusada = 'chave'; aviso = ''; mudou('chave'); }
+      else if (status === 403 && erro === 'origem') { recusada = 'origem'; aviso = 'Este endereço da página não é aceito pelo servidor.'; mudou('origem'); }
+    }
+    function limpar_recusa() { if (recusada) { recusada = false; aviso = ''; if (conexao === 'chave' || conexao === 'origem') mudou('ligando'); } }
     /* O servidor admite 2 leituras ao mesmo tempo por chave (e as abas do dono dividem esse limite): aqui uma por vez, e no
        429 `leituras` espera e repete, sem alarme. */
     let serie = Promise.resolve();
@@ -225,9 +231,9 @@ const Dados = (() => {
        (`servidor: true` avisa a página de que a chave do GitHub não tem nada a ver com isso). */
     const garantir = async () => {
       if (!ativo() || seq !== null) return;
-      if (recusada) throw Object.assign(new Error('chave do servidor recusada'), { status: 401, servidor: true });   // não insiste até a chave mudar
+      if (recusada) throw Object.assign(new Error('servidor recusou'), { status: recusada === 'chave' ? 401 : 403, erro: recusada === 'origem' ? 'origem' : undefined, servidor: true });   // não insiste até a chave mudar
       iniciarCarga().catch(() => { /* o ciclo do fluxo tenta de novo */ }); await primeira;
-      if (!lido) throw Object.assign(new Error('servidor fora do ar'), { status: erroCarga?.status || 503, servidor: true });
+      if (!lido) throw Object.assign(new Error('servidor fora do ar'), { status: erroCarga?.status || 503, erro: erroCarga?.erro, servidor: true });
     };
     /* Monta os dados da página só com o que veio do servidor (mesmo formato do que vinha do GitHub). Ligado, não há mistura. */
     const SETE_DIAS = 7 * 86400000;
@@ -256,7 +262,7 @@ const Dados = (() => {
       const r = await fetch(endereco() + '/v1/eventos', {
         cache: 'no-store', signal: ac.signal,
         headers: { Authorization: `Bearer ${chave()}`, Accept: 'text/event-stream', ...(seq !== null ? { 'Last-Event-ID': String(seq) } : {}) } });
-      if (!r.ok) { chaveRecusada(r.status, 'GET'); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status }); }
+      if (!r.ok) { const c = await r.json().catch(() => null); chaveRecusada(r.status, c?.erro); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, erro: c?.erro }); }
       const leitor = r.body.getReader(), dec = new TextDecoder();
       let resto = '', vivo, primeiro = true;
       const armar = () => { clearTimeout(vivo); vivo = setTimeout(() => ac.abort(), VIDA); };
@@ -266,7 +272,7 @@ const Dados = (() => {
           const { done, value } = await leitor.read();
           if (done) return;
           armar();
-          if (primeiro) { primeiro = false; falhas = 0; mudou('ok'); }
+          if (primeiro) { primeiro = false; falhas = 0; limpar_recusa(); mudou('ok'); }
           resto += dec.decode(value, { stream: true }).replace(/\r\n?/g, '\n');
           const blocos = resto.split('\n\n'); resto = blocos.pop();
           const evs = [];
@@ -288,7 +294,7 @@ const Dados = (() => {
     }
     let acordar = null;
     /* "Tentar agora": interrompe a espera do recuo (e um fluxo pendurado) e tenta já; com a chave recusada não adianta */
-    function tentar() { if (conexao === 'chave' || !ativo()) return; acordar?.(); if (conexao !== 'ok') ctl?.abort(); }
+    function tentar() { if (conexao === 'chave' || conexao === 'origem' || !ativo()) return; acordar?.(); if (conexao !== 'ok') ctl?.abort(); }
     async function manter(meu) {
       let recuo = 1000;
       while (meu === ciclo && ativo()) {
@@ -305,7 +311,7 @@ const Dados = (() => {
           }
         } catch (e) {
           if (meu !== ciclo) return;
-          if (e.status === 401 || e.status === 403) { aviso = e.status === 403 && e.detalhe ? e.detalhe : ''; mudou('chave'); return; }   // chave recusada: não adianta insistir
+          if (e.status === 401 || (e.status === 403 && e.erro === 'origem')) return;   // chave ou origem recusada (o estado já foi marcado): não adianta insistir
           if (e.status === 429) { await dormir(15000 + Math.random() * 5000); continue; }   // fluxos demais para esta chave: espera, sem alarme
           if (e.status === 410) seq = null;                                       // o servidor não guarda mais esse ponto: recarrega tudo
         }
@@ -324,6 +330,8 @@ const Dados = (() => {
         if (novo) aoEvento();
       }
     };
+    /* chave ou endereço trocados em outra aba: esta desfaz o bloqueio e carrega de novo */
+    addEventListener('storage', e => { if (e.key === SRV_CHAVE || e.key === SRV_END) { ligar(); aoReligar(); } });
     function ligar() {
       parar(); if (!ativo()) return;
       falhas = 0; aviso = ''; mudou('ligando'); manter(++ciclo);
@@ -371,12 +379,13 @@ const Dados = (() => {
           const r = await fetch(`${endereco()}/v1/anexos?projeto=${enc(projeto)}&nome=${enc(nome)}`, {
             method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(120000), body: file,
             headers: { Authorization: `Bearer ${chave()}`, 'Content-Type': tipo, Accept: 'application/json', ...(idem ? { 'Idempotency-Key': idem } : {}) } });
-          if (!r.ok) { const c = await r.json().catch(() => null); chaveRecusada(r.status, 'POST'); if (r.status === 401) recusada = true; throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, detalhe: c?.detalhe, erro: c?.erro }); }
+          if (!r.ok) { const c = await r.json().catch(() => null); chaveRecusada(r.status, c?.erro); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, detalhe: c?.detalhe, erro: c?.erro }); }
+          limpar_recusa();
           const c = await r.json().catch(() => null);
           if (!c?.caminho) throw Object.assign(new Error('servidor: resposta cortada'), { status: 502 });
           return { caminho: c.caminho, tipo: c.tipo || tipo, tamanho: c.tamanho ?? file.size };
         } catch (e) {
-          if (e.status === 429 && t < 30) { await dormir(2000 + Math.random() * 1000); continue; }
+          if (e.status === 429 && e.erro !== 'limite_diario' && t < 30) { await dormir(2000 + Math.random() * 1000); continue; }   // envios simultâneos: espera; o limite do dia não adianta repetir
           if ((!e.status || e.status >= 502) && e.status !== 507 && t < 3 && !recusada) { await dormir(1500 * (t + 1)); continue; }   // rede, tempo estourado ou 502: o mesmo envio, a mesma chave
           throw e;
         }
@@ -390,7 +399,8 @@ const Dados = (() => {
         for (let t = 0; ; t++) {
           const r = await fetch(`${endereco()}/v1/anexos/${enc(proj)}/${enc(nome)}`, { cache: 'no-store', signal: AbortSignal.timeout(60000), headers: { Authorization: `Bearer ${chave()}` } });
           if (r.status === 429 && t < 40) { await dormir(2000 + Math.random() * 1000); continue; }
-          if (!r.ok) { chaveRecusada(r.status, 'GET'); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status }); }
+          if (!r.ok) { const c = await r.json().catch(() => null); chaveRecusada(r.status, c?.erro); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, erro: c?.erro }); }
+          limpar_recusa();
           return new Blob([await r.arrayBuffer()], { type: tipo || r.headers.get('content-type') || '' });
         }
       });
@@ -408,7 +418,7 @@ const Dados = (() => {
     }
     const configurar = (end, ch) => { const e = normalizar(end || mesmaOrigem()); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); localStorage.setItem(SRV_DESDE, new Date().toISOString()); ligar(); return true; };
     const esquecer = () => { localStorage.removeItem(SRV_END); localStorage.removeItem(SRV_CHAVE); localStorage.removeItem(SRV_DESDE); parar(); };
-    return { ativo, endereco, mesmaOrigem, tentar, testeMs: () => ultimoTesteMs, garantir, sobre, doc, escrever, anexar, baixar, aceito, tiposAceitos, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, recusada: () => ativo() && recusada, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
+    return { ativo, endereco, mesmaOrigem, tentar, testeMs: () => ultimoTesteMs, garantir, sobre, doc, escrever, anexar, baixar, aceito, tiposAceitos, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, recusada: () => ativo() && recusada, aoReligar: f => { aoReligar = f; }, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
       aoEvento: f => { aoEvento = f; }, aoConexao: f => { aoConexao = f; } };
   })();
 
@@ -454,10 +464,10 @@ const Dados = (() => {
             } else await gravar(`${pasta}/${i.projeto}/${i.id}.json`, pasta === 'conversa' ? fala : i.evento, `${pasta} ${i.projeto}/${i.id}`, { keepalive: jaja });
             break;
           } catch (e) {
-            if ([403, 422].includes(e.status) && Srv.ativo()) { trocar(id, { indo: false, falhou: true, recusado: true, ...motivoRecusa(e) }); break; }   // o servidor recusou o texto: não repete
+            if ([403, 422].includes(e.status) && Srv.ativo() && e.erro !== 'origem') { trocar(id, { indo: false, falhou: true, recusado: true, ...motivoRecusa(e) }); break; }   // o servidor recusou o texto: não repete
             if (e.status === 422) break;               // já tinha chegado
             if (e.status === 409 && t < 8) { await new Promise(r => setTimeout(r, 600 * (t + 1) + Math.random() * 400)); continue; }  // outra gravação ao mesmo tempo
-            trocar(id, { indo: false, falhou: true, falhouEm: Date.now() }); throw e;
+            trocar(id, { indo: false, falhou: true, falhouEm: Date.now(), semEspaco: e.status === 507 }); throw e;
           }
         }
         // `foi` mantém a resposta na tela até a próxima leitura trazê-la do GitHub
