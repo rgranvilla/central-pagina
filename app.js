@@ -6,7 +6,7 @@ const DIA = 1440, ha = m => m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < DIA 
 const min = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)) || 0;
 const hoje = iso => new Date(iso).toDateString() === new Date().toDateString();
 const G = [['wait', 'Esperando você', 'Esperando'], ['run', 'Em andamento', 'Fazendo'], ['queue', 'Na fila', 'Na fila'], ['done', 'Concluídos hoje', 'Feitos']];
-const larga = matchMedia('(min-width:1280px)'), assim = matchMedia('(min-width:1700px)'), cel = matchMedia('(max-width:560px)'); let painelOn = false, dentroAgora = false, vista = 'mesa', aba = 'run'; const lugares = [];
+const larga = matchMedia('(min-width:1280px)'), m1440 = matchMedia('(min-width:1440px)'), assim = matchMedia('(min-width:1700px)'), cel = matchMedia('(max-width:560px)'); let painelOn = false, dentroAgora = false, vista = 'mesa', aba = 'run'; const lugares = [];
 /* menu lateral: reduzido ou aberto, guardado neste aparelho */
 const MN_CHAVE = 'central.menu.reduzido'; let mnRed = localStorage.getItem(MN_CHAVE) === '1', mnProjAberto = false; const MN = {};
 const mnR = () => painelOn && (mnRed || (cvAberta && !assim.matches && deskV !== 'mesa'));   // Pesquisas e Arquitetura com a conversa aberta abaixo de 1700 px: o menu vira a faixa estreita, para o conteúdo caber ao lado da conversa de 504 px
@@ -313,7 +313,7 @@ function indicadores() {
 /* ---------- pesquisas: apontamentos e resultado de quem pesquisa (central.py pesquisa) ---------- */
 const regAbertos = new Set(), pesqAbertas = new Set(), topFechados = new Set();
 const diaHora = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const SP = { wait: ['wait', 'Espera você'], run: ['run', 'Em andamento'], done: ['done', 'Concluída'] };
+const SP = { wait: ['wait', 'Espera você'], run: ['run', 'Em andamento'], done: ['done', 'Concluída'], fila: ['fila', 'Na fila'] };
 /* a lista das pesquisas, a mesma para a seção da Mesa e para a tela de Pesquisas do computador */
 function pesqItens() {
   return J.filter(j => cur === 'all' || j.id === cur).flatMap(j => (D.pesquisas?.[j.id] || []).map(([id, p]) => {
@@ -322,7 +322,7 @@ function pesqItens() {
   }));
 }
 function pesqGrupos(v) {   // por tema; a que espera você sobe, no tema e na lista inteira
-  const ordem = { wait: 0, run: 1, done: 2 }, conta = (l, e) => l.filter(p => p.e === e).length;
+  const ordem = { fila: -1, wait: 0, run: 1, done: 2 }, conta = (l, e) => l.filter(p => p.e === e).length;
   return [...new Set(v.map(p => p.tk))].map(tk => {
     const l = v.filter(p => p.tk === tk).sort((a, b) => ordem[a.e] - ordem[b.e] || (a.em < b.em ? 1 : -1)), [j, id] = tk.split('/');
     return { tk, l, n: (D.topicos?.[j] || []).find(t => t.id === id)?.nome || (id ? id : 'Sem tópico'), j };
@@ -374,10 +374,12 @@ function deskVista() {
   barra();   // dentro da Arquitetura nenhum item da barra de baixo fica marcado
   if (!on) return;
   document.querySelectorAll('.pq2-f').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === pqFiltro));
-  const itens = pesqItens(), grupos = pesqGrupos(itens.filter(pqVisivel)), flat = grupos.flatMap(g => g.l), c = $('pq-grupos');
+  pqAberta = PF.migrar(pqAberta);   // o item "Na fila" que virou pesquisa: a leitura passa para ela
+  const itens = [...pesqItens(), ...PF.naFila()], grupos = pesqGrupos(itens.filter(pqVisivel)), flat = grupos.flatMap(g => g.l), c = $('pq-grupos');
   if (!flat.some(p => p.k === pqAberta)) pqAberta = flat[0]?.k || null;   // sem escolha (ou a escolhida saiu do filtro): a primeira da lista
   const sel = flat.find(p => p.k === pqAberta), tema = grupos.find(g => g.l.includes(sel))?.n || '';
-  const sigL = JSON.stringify([pqFiltro, pqAberta, cur, grupos.map(g => [g.n, g.l.map(p => [p.k, p.e, p.em, p.criada, p.titulo])])]);
+  PF.visto(sel);   // abrir a pesquisa é ver as respostas dela: a marca "resposta nova" some
+  const sigL = JSON.stringify([pqFiltro, pqAberta, cur, grupos.map(g => [g.n, g.l.map(p => [p.k, p.e, p.em, p.criada, p.titulo, PF.novas(p), p.fila && PF.rotuloFila(p)])])]);
   if (c._sig !== sigL) {   // só redesenha o que mudou: o foco e a posição ficam
     c._sig = sigL; const foco = c.contains(document.activeElement) ? document.activeElement.dataset.k : null;
     c.replaceChildren(...(!itens.length ? [el('p', 'muted vazio', 'Nenhuma pesquisa ainda.')] : !flat.length ? [el('p', 'muted vazio', 'Nenhuma pesquisa neste filtro.')] : grupos.map(g => {
@@ -386,13 +388,14 @@ function deskVista() {
       g.l.forEach(p => {
         const li = el('li'), b = btn('pq2-r ' + p.e, '', () => { pqAberta = p.k; deskVista(); }), m = el('span', 'pq2-m'), q = quandoCurto(p.em || p.criada);
         b.dataset.k = p.k; if (p.k === pqAberta) b.setAttribute('aria-current', 'true');
-        m.append(el('i'), `${SP[p.e][1]}${q ? ' · ' + q : ''}`); b.append(el('span', 'pq2-t', p.titulo), m); li.append(b); ul.append(li);
+        m.append(el('i'), p.fila ? PF.rotuloFila(p) : `${SP[p.e][1]}${q ? ' · ' + q : ''}`); const nv = PF.novas(p); if (nv) m.append(el('span', 'pq2-nova', nv === 1 ? '1 resposta nova' : `${nv} respostas novas`));
+        b.append(el('span', 'pq2-t', p.titulo), m); li.append(b); ul.append(li);
       });
       caixa.append(ul); return caixa;
     })));
     if (foco) c.querySelector(`[data-k="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   }
-  pqLeitor(sel, tema);
+  pqLeitor(sel, tema); PF.pintar(sel);
 }
 /* a decisão da pesquisa que espera o dono: a pergunta e as opções vêm do cartão da Mesa (o pedido ligado); responder usa o mesmo caminho da Mesa (responder → agir) e o cartão sai de lá */
 function pqDecisao(p, card) {
@@ -428,6 +431,7 @@ function pqLeitor(p, tema) {
   const c = $('pq-leitor'), card = p && p.pedido ? P.find(x => x.k === `${p.j}/${p.pedido}`) : null, sig = JSON.stringify([p, tema, p && pqResp[p.k], card?.rc, card?.s]);
   if (c._sig === sig) return; c._sig = sig;
   if (!p) { c.replaceChildren(el('p', 'muted', 'Nenhuma pesquisa para ler.')); return; }
+  if (p.fila) { c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(...PF.leitorFila(p, tema)); return; }
   if (p.ped) delete pqResp[p.k];   // o cartão voltou a esperar (desfez): a decisão volta inteira
   const ap = p.apontamentos || [], n = ap.length, q = quandoCurto(p.em || p.criada), cab = el('div', 'pq2-cab'), meta = el('div', 'pq2-meta');
   const sit = `${p.s === 'concluida' ? (q === 'hoje' ? 'Concluída hoje' : 'Concluída em ' + q) : 'Em andamento'} · ${n ? plural(n, 'apontamento', 'apontamentos') : 'sem apontamentos'}`;
@@ -436,7 +440,7 @@ function pqLeitor(p, tema) {
   const nos = [cab], dec = pqDecisao(p, card); if (dec) nos.push(dec);
   if (p.resultado) { const s = el('section', 'pq2-sec'), t = el('h3', '', 'Resultado'); s.append(t, el('p', 'pq2-res', p.resultado)); nos.push(s); }
   const s = el('section', 'pq2-sec'), t = el('h3', '', 'Apontamentos'); s.append(t);
-  if (n) { const ol = el('ol', 'pq2-ap'); ap.forEach(a => { const li = el('li'), pt = el('span', 'pq2-pt'), tx = el('span'), d = el('time', '', `${quandoCurto(a.em)} · ${hh(Date.parse(a.em))}`); d.dateTime = a.em; pt.append(el('i'), el('b')); tx.append(d, el('span', '', a.texto)); li.append(pt, tx); ol.append(li); }); s.append(ol); }
+  if (n) { const ol = el('ol', 'pq2-ap'); ap.forEach(a => { const li = el('li'), pt = el('span', 'pq2-pt'), tx = el('span'), d = el('time', '', `${quandoCurto(a.em)} · ${hh(Date.parse(a.em))}`); d.dateTime = a.em; pt.append(el('i'), el('b')); tx.append(d, el('span', '', a.texto)); if (a.id) li.dataset.ap = a.id; li.append(pt, tx, PF.balao(a)); ol.append(li); }); s.append(ol); }
   else s.append(el('p', 'muted', 'Ainda sem apontamentos.'));
   nos.push(s); c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(...nos);
 }
@@ -464,6 +468,11 @@ Arq.conectar({
   pedidoAberto: texto => P.some(p => p.t === texto && p.s !== 'done'),
   pedidos: () => P.filter(p => p.s !== 'done' && /^(Pedir ao Fauré|Atualizar o retrato da arq|Medir |Fazer o mapa )/.test(p.t || '')).map(p => p.k).join(),
   fundo: () => FUNDO(),
+});
+PF.conectar({
+  dados: () => D, projs: () => J, cur: () => cur, nomeProj: nome, doc: { test: t => DOC.test(t) }, dizer, fundo: () => FUNDO(),
+  por: (j, ev) => Dados.por(j, ev), saida: () => Dados.saida(), descartar: id => Dados.descartar(id), tirar: id => Dados.tirar(id),
+  redesenhar: () => { montar(); draw(); }, abrir: k => { pqAberta = k; }, curto: quandoCurto, ha, espaco: () => ({ conv: cvAberta, menu: mnR() }),
 });
 if (deskV === 'arq') Arq.abrirPeloEndereco(location.hash);
 $('aq-volta').onclick = () => irDesk('mesa');
@@ -597,7 +606,7 @@ function conversa() {
   const v = falas(j).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
   if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).ord);
   const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && depoisDe(m, vista)).length;
-  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); document.body.classList.toggle('mn-red', mnR()); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
+  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); document.body.classList.toggle('mn-red', mnR()); PF.recolher(); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
   const topo = el('div', 'cv-topo'), t = btn('cv-tit', '', () => { cvAberta = !cvAberta; localStorage.setItem(CV_ABERTA, cvAberta ? '1' : '0'); rolar = true; conversa(); $('cv-tit').focus(); });
   t.id = 'cv-tit'; t.setAttribute('aria-expanded', cvAberta); t.append(el('b', '', 'Conversa'));
   if (naoLidas) { const e = el('em', '', naoLidas); e.setAttribute('aria-label', `${naoLidas} nova${naoLidas > 1 ? 's' : ''}`); t.append(e); }
@@ -1186,6 +1195,9 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && sdAberta) { fecharS
 Voz.aoMudar(() => { if (D) pintarFala(); });
 assim.addEventListener('change', () => { if (assim.matches) painelSobre(false); abaPainel(); });
 larga.addEventListener('change', () => { acomodar(); if (D && dentroAgora) draw(); });
+m1440.addEventListener('change', () => { if (D && dentroAgora) deskVista(); });
+assim.addEventListener('change', () => { if (D && dentroAgora) deskVista(); });   // o menu em faixa estreita e a coluna do Poulenc dependem da largura
+addEventListener('resize', () => PF.recolher());
 let lendo = false, abrirAoCompletar = false;
 const esperaDepoisDeFalha = n => n <= ESPERAS.length ? ESPERAS[n - 1] : ESPERA_FIM;   // 5 s, 20 s, 1 min, depois a cada 2 min
 async function ler(forcar) {
@@ -1198,7 +1210,7 @@ async function ler(forcar) {
     if (forcar || !D) {   // os eventos do servidor trazem o que muda
       const primeira = !D; D = await Dados.tudo(); Dados.limpar(D);
       if (primeira) { mostrar(true); montar(); if (D.completo === false) abrirAoCompletar = true; else open = primeiroQueEspera(); draw(); } else redesenhar();   // carga do servidor ainda chegando: o cartão a abrir só se escolhe com tudo na mão
-    } else if (!document.activeElement?.matches('input,textarea,select')) redesenhar();
+    } else if (document.activeElement?.closest?.('#pq-falar')) { montar(); deskVista(); } else if (!document.activeElement?.matches('input,textarea,select')) redesenhar();
     Fonte.falhas = 0; Fonte.proxima = 0; Fonte.limite = null; Fonte.lidoEm = Date.now();
     estado('Em dia às ' + hh(Date.now()));
     if (Dados.saida().some(i => i.falhou)) Dados.enviar();
@@ -1237,6 +1249,7 @@ Dados.servidor.aoEvento(() => {
   Dados.servidor.sobre(D); Dados.limpar(D);
   if (faltava && D.completo !== false) { if (abrirAoCompletar && open === null) open = primeiroQueEspera(); abrirAoCompletar = false; Dados.enviar(); }   // carga completa: escolhe o cartão e confere a fila
   if (document.activeElement?.id === 'cv-texto') { montar(); conversa(); const t = $('cv-texto'); if (t) { const s = [t.selectionStart, t.selectionEnd]; t.focus({ preventScroll: true }); t.setSelectionRange(...s); } }   // escrevendo na conversa: a lista atualiza, o campo fica como está
+  else if (document.activeElement?.closest?.('#pq-falar')) { montar(); deskVista(); }   // escrevendo um pedido ao Poulenc: o histórico atualiza, o campo fica como está
   else if (document.activeElement?.matches('input,textarea,select')) montar(); else redesenhar();   // montar() também avisa a voz
 });
 Dados.servidor.aoReligar(() => { Fonte.parada = false; ler(true); });   // chave ou endereço trocados em outra aba

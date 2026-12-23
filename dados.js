@@ -386,7 +386,7 @@ const Dados = (() => {
         for (let t = 0; ; t++) {
           try {
             const pasta = i.evento.tipo === 'conversa' ? 'conversa' : 'respostas';
-            const { tipo, ...fala } = i.evento;
+            const { tipo, ptipo, ...fala0 } = i.evento, fala = ptipo ? { ...fala0, tipo: ptipo } : fala0;   // ptipo: o tipo do pedido ao Poulenc (aprofundar, perguntar, sugerir, nova); na fala ele vira `tipo`
             // o servidor define o autor pela chave: `de` não é enviado; a mesma chave de idempotência a cada tentativa
             const { de, ...semDe } = pasta === 'conversa' ? fala : i.evento;
             const g = await Srv.gravar(`${pasta}/${i.projeto}/${i.id}`, semDe, i.id, jaja);
