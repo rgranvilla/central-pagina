@@ -675,8 +675,9 @@ const Voz = (() => {
      Os modelos só baixam depois que a pessoa liga a voz. Caminho de sempre, que fica de reserva: o áudio é gerado no Mac
      (voz.py) e fica em audio/PROJETO/; a página toca o arquivo, e o que ainda não tem áudio espera até 3 minutos.
      Se a geração não está pronta, não existe neste aparelho ou falha, a página volta sozinha ao arquivo. */
-  const OUVIDOS = 'central.ouvidos', ESPERA = 180000, HORA = 3600000, som = new Audio();
-  let on = false, tocando = false, geracao = 0, motor = null, baixando = null, preparando = false, atual = null, pausada = false, pulo = null, mudou = () => {};   // baixando: 0 a 1 enquanto os modelos descem; preparando: já baixou, falta a primeira frase
+  const OUVIDOS = 'central.ouvidos', LIGADA = 'central.voz', WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=', ESPERA = 180000, HORA = 3600000, som = new Audio();
+  const lerLigada = () => { try { return localStorage.getItem(LIGADA) === '1'; } catch { return false; } }, gravarLigada = v => { try { localStorage.setItem(LIGADA, v ? '1' : '0'); } catch { /* sem armazenamento: vale só nesta página */ } };
+  let on = lerLigada(), bloqueada = false, devolver = null, avisouEm = 0, tocando = false, geracao = 0, motor = null, baixando = null, preparando = false, atual = null, pausada = false, pulo = null, mudou = () => {};   // baixando: 0 a 1 enquanto os modelos descem; preparando: já baixou, falta a primeira frase
   const fila = [], pendentes = new Map(), emFila = new Set(), tentadas = new Set(), ruins = new Set();
   const ouvidos = () => { try { return new Set(JSON.parse(localStorage.getItem(OUVIDOS)) || []); } catch { return new Set(); } };
   const ouvir = nomes => { const o = [...ouvidos(), ...nomes]; localStorage.setItem(OUVIDOS, JSON.stringify([...new Set(o)].slice(-300))); };
@@ -689,10 +690,21 @@ const Voz = (() => {
   const semGeracao = () => typeof WebAssembly !== 'object' || matchMedia('(pointer:coarse)').matches || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   /* qual voz gera este texto agora: 'piper', 'kokoro' ou null (null = usa o arquivo gravado no Mac) */
   function rota(de) {
-    if (!motor || !de) return null;
+    if (!motor) return null;   // sem 'de' ou sem voz própria (ex.: faure): voz do Ravel
     const e = motor.estado; let v = ['satie', 'poulenc', 'debussy'].includes(de) ? 'kokoro' : 'piper';   // as três usam o mesmo modelo, cada uma com o seu estilo
     if (v === 'kokoro' && (e.kokoro !== 'pronto' || ruins.has('kokoro') || !motor.temEstilo(de))) v = 'piper';   // Kokoro ainda carregando, que falhou, sem WebGPU ou sem o estilo dela: fala com a voz do Ravel (com o servidor ligado não há áudio gravado de reserva)
     return e[v] === 'pronto' && !ruins.has(v) ? v : null;
+  }
+  /* o navegador recusou o som por falta de gesto (típico depois de recarregar): a fala volta para a frente da fila, a página avisa e retoma no primeiro clique ou tecla */
+  const GESTOS = ['click', 'keydown', 'pointerup', 'touchend'];
+  const liberar = () => {
+    GESTOS.forEach(g => removeEventListener(g, liberar, true)); if (!bloqueada) return; bloqueada = false;
+    som.src = WAV; som.play().catch(() => {}).finally(() => tocar());   // o play() dentro do gesto destrava o som
+  };
+  function bloquear() {
+    if (!on) return;
+    if (!bloqueada) { bloqueada = true; GESTOS.forEach(g => addEventListener(g, liberar, true)); }
+    if (Date.now() - avisouEm > 60000) { avisouEm = Date.now(); dizer('Clique em qualquer lugar para a voz voltar.'); }
   }
   let soltar = null;   // desligar a voz solta a fala em curso
   const ateOFim = () => new Promise(r => { soltar = r; som.onended = som.onerror = r; });
@@ -716,20 +728,23 @@ const Voz = (() => {
       }
       if (!tocou && g === geracao) ouvir([x.n]);   // nada a falar
     } catch (e) {
-      if (e.geracao && !tocou && g === geracao) pendentes.set(x.n, { ...x, desde: Date.now(), pode: false });   // cai no arquivo do Mac
+      if (e.name === 'NotAllowedError' && !tocou) { devolver = x; bloquear(); }   // sem gesto: não é falha da fala, ela espera
+      else if (e.geracao && !tocou && g === geracao) pendentes.set(x.n, { ...x, desde: Date.now(), pode: false });   // cai no arquivo do Mac
       else if (!tocou) tentadas.add(x.n);   // som bloqueado: não repete sozinho nesta sessão
     }
   }
   async function falarArquivo(x) {
     try { som.src = URL.createObjectURL(await Dados.audio(x.j, x.n)); await som.play(); ouvir([x.n]); await ateOFim(); }   // ouvido só depois que tocou
-    catch { /* sem rede ou bloqueado: segue para o próximo */ }
+    catch (e) { if (e.name === 'NotAllowedError') { devolver = x; bloquear(); } /* sem rede: segue para o próximo */ }
     finally { if (som.src.startsWith('blob:')) URL.revokeObjectURL(som.src); }
   }
   /* Uma fila só para tudo que fala (gerado ou arquivo): `tocando` impede duas falas juntas nesta aba, e o bloqueio
      'central-voz' (Web Locks) impede o mesmo entre abas do mesmo navegador. Dentro do bloqueio relê os ouvidos:
      o que outra aba já falou não se repete. Sem Web Locks, segue sem o bloqueio entre abas. */
   async function tocar() {
-    if (tocando || !on || !fila.length) return; tocando = true;
+    if (tocando || !on || !fila.length) return;
+    if (bloqueada) { bloquear(); return; }   // espera o gesto; as falas ficam na fila
+    tocando = true;
     const x = fila.shift(), g = geracao; atual = x; pausada = false; pulo = null; mudou();
     const fala = async () => {
       if (g !== geracao || ouvidos().has(x.n)) return;
@@ -737,7 +752,7 @@ const Voz = (() => {
     };
     try { await (navigator.locks ? navigator.locks.request('central-voz', fala) : fala()); }
     catch (e) { console.warn('fala não tocou:', e); }
-    finally { emFila.delete(x.n); tocando = false; atual = null; pausada = false; mudou(); if (!fila.length && preparando) { preparando = false; blocoVoz(); } tocar(); }
+    finally { if (devolver === x) { fila.unshift(x); devolver = null; } else emFila.delete(x.n); tocando = false; atual = null; pausada = false; mudou(); if (!fila.length && preparando) { preparando = false; blocoVoz(); } tocar(); }
   }
   /* o que deveria ter áudio agora: falas das sessões e perguntas que esperam você.
      pode = a voz gerada aqui também fala (as mesmas regras do voz.py: fala de sessão com texto e de até 1 hora; pergunta só do Ravel e da Satie) */
@@ -770,7 +785,7 @@ const Voz = (() => {
   function botao() {
     const b = $('voz'); b.hidden = false; $('voz-bloco').hidden = false;
     b.textContent = textoVoz(on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-checked', on); blocoVoz();
-    b.title = on ? 'Fala em voz alta cada mensagem do Ravel e da Satie e cada pergunta nova. Clique para desligar.' : 'Fala em voz alta cada mensagem das sessões (Ravel, Satie, Poulenc e Debussy têm vozes próprias). Vale enquanto a página estiver aberta. Na primeira vez baixa os modelos de voz.';
+    b.title = on ? 'Fala em voz alta cada mensagem do Ravel e da Satie e cada pergunta nova. Clique para desligar.' : 'Fala em voz alta cada mensagem das sessões (Ravel, Satie, Poulenc e Debussy têm vozes próprias). Na primeira vez baixa os modelos de voz.';
   }
   /* progresso do download dos modelos: só aparece enquanto baixa (primeira vez neste aparelho) ou prepara a primeira frase */
   function blocoVoz() {
@@ -804,12 +819,14 @@ const Voz = (() => {
     if (!fila.length && !tocando) preparando = false; botao();
   }
   $('voz').onclick = async () => {
-    if (on) { on = false; geracao++; fila.length = 0; emFila.clear(); atual = null; pausada = false; som.pause(); soltar?.(); baixando = null; preparando = false; botao(); return; }
-    await novas(); pendentes.clear(); on = true;   // o que já existia conta como ouvido
-    { try { som.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; await som.play(); } catch { /* destrava o som neste aparelho */ } }
+    if (on) { on = false; gravarLigada(false); bloqueada = false; geracao++; fila.length = 0; emFila.clear(); atual = null; pausada = false; som.pause(); soltar?.(); baixando = null; preparando = false; botao(); return; }
+    await novas(); pendentes.clear(); on = true; gravarLigada(true);   // o que já existia conta como ouvido
+    { try { som.src = WAV; await som.play(); } catch { /* destrava o som neste aparelho */ } }
     botao(); prepararGeracao(++geracao);
   };
   botao();
+  /* voz ligada neste aparelho volta sozinha depois de recarregar: tenta destravar o som e, se o navegador recusar, avisa e espera o gesto */
+  if (on) { som.src = WAV; som.play().catch(e => { if (e.name === 'NotAllowedError') bloquear(); }); prepararGeracao(++geracao); }
   /* a fila de falas, para a faixa da conversa: quem fala, quantas esperam, e o download das vozes */
   const fala = () => ({ on, quem: atual?.de || (atual ? '' : null), tocando: !!atual, pausada, esperando: fila.length + pendentes.size, baixando, preparando });
   const pausar = () => { if (!atual) return; pausada = !pausada; if (pausada) som.pause(); else som.play().catch(() => {}); mudou(); };
