@@ -280,7 +280,7 @@ function ambientes() {
   const r = el('div', 'eb'); r.setAttribute('role', 'group'); r.setAttribute('aria-label', 'Ambientes de ' + nome(v.j));
   v.lista.forEach((a, i) => { const b = btn({ ok: 'ok', atencao: 'at', parado: 'bad' }[a.s] || 'at', '', () => { envOpen = envOpen === i ? null : i; ambientes(); $('env').querySelectorAll('.eb button')[i].focus(); }); b.setAttribute('aria-expanded', envOpen === i); b.append(el('i'), el('b', '', a.nome), el('span', '', a.palavra)); b.title = `${a.nome}: ${a.palavra}`; b.setAttribute('aria-label', `${a.nome}, ${a.palavra}`); r.append(b); });
   c.replaceChildren(r);
-  const lig = painelOn && v.lista.find(a => a.pedido && a.s !== 'ok'); if (lig) { const y = P.some(p => p.t === lig.pedido && p.s !== 'done'), b = btn('btn p-lig', y ? 'Já pedido' : lig.pedido, () => criar(lig.pedido, v.j)); b.disabled = y; c.append(b); }
+  /* o pedido para ligar um ambiente parado fica no detalhe dele (clicar no ambiente); no menu, o pé não cresce */
   const x = v.lista[envOpen]; if (!x) return;
   const d = el('div', 'ed'), a = el('div'); a.append(el('code', '', x.detalhe), el('div', 'muted small', `${nome(v.j)}, atualizado ${ha(min(v.em))}`)); d.append(a);
   if (x.pedido) { const y = P.some(p => p.t === x.pedido && p.s !== 'done'), b = btn('btn', y ? 'Já pedido' : x.pedido, () => criar(x.pedido, v.j)); b.disabled = y; d.append(b); } c.append(d);
