@@ -277,7 +277,7 @@ function projetos() {
 function ambientes() {
   const v = painel('ambientes'), c = $('env'); c.hidden = !v; if (!v) return;
   const r = el('div', 'eb'); r.setAttribute('role', 'group'); r.setAttribute('aria-label', 'Ambientes de ' + nome(v.j));
-  v.lista.forEach((a, i) => { const b = btn({ ok: 'ok', atencao: 'at', parado: 'bad' }[a.s] || 'at', '', () => { envOpen = envOpen === i ? null : i; ambientes(); $('env').querySelectorAll('.eb button')[i].focus(); }); b.setAttribute('aria-expanded', envOpen === i); b.append(el('i'), el('b', '', a.nome), el('span', '', a.palavra)); r.append(b); });
+  v.lista.forEach((a, i) => { const b = btn({ ok: 'ok', atencao: 'at', parado: 'bad' }[a.s] || 'at', '', () => { envOpen = envOpen === i ? null : i; ambientes(); $('env').querySelectorAll('.eb button')[i].focus(); }); b.setAttribute('aria-expanded', envOpen === i); b.append(el('i'), el('b', '', a.nome), el('span', '', a.palavra)); b.title = `${a.nome}: ${a.palavra}`; b.setAttribute('aria-label', `${a.nome}, ${a.palavra}`); r.append(b); });
   c.replaceChildren(r);
   const lig = painelOn && v.lista.find(a => a.pedido && a.s !== 'ok'); if (lig) { const y = P.some(p => p.t === lig.pedido && p.s !== 'done'), b = btn('btn p-lig', y ? 'Já pedido' : lig.pedido, () => criar(lig.pedido, v.j)); b.disabled = y; c.append(b); }
   const x = v.lista[envOpen]; if (!x) return;
@@ -953,8 +953,8 @@ function acomodar() {
   if (quer) {
     $('equipe').before(levar('projs'));   // os botões de projeto sobem para o cabeçalho
     menuCriar(); const rod = el('div', 'mn-rod'); rod.append(MN.voz, levar('rodape'));
-    const rolo = el('div', 'mn-rolo'); rolo.append(...['frentes', 'tiles', 'env'].map(levar));   // só o miolo (frentes, resumo, ambientes) rola; o topo, o projeto, os módulos e a Voz/Configurações ficam à vista
-    p.replaceChildren(MN.topo, MN.proj, MN.mod, rolo, rod);
+    const rolo = el('div', 'mn-rolo'), pe = el('div', 'mn-pe'); rolo.append(levar('frentes')); pe.append(...['tiles', 'env'].map(levar), rod);   // só a lista de Trabalho rola; o topo (projeto, módulos) e o pé (resumo, consumo, ambientes, voz, configurações) ficam à vista
+    p.replaceChildren(MN.topo, MN.proj, MN.mod, rolo, pe);
   } else { $('equipe').hidden = true; menuLugar(false); while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } p.replaceChildren(); }
   document.body.classList.toggle('mn-red', mnR());
   if (!$('voz').hidden) vozRetexto();
@@ -1027,12 +1027,14 @@ function menuCriar() {
   }); MN.mod = md;
   const v = btn('mi', '', () => { if (!$('voz').hidden) $('voz').click(); }); v.id = 'mn-voz'; v.append(ICO.voz(), el('span', 'mn-t', 'Voz'), el('span', 'mn-t mn-vs')); MN.voz = v;
   new MutationObserver(() => pintarVoz()).observe($('voz'), { attributes: true, attributeFilter: ['hidden', 'aria-pressed'] });
+  new MutationObserver(() => pintarVoz()).observe($('voz-prog'), { attributes: true, childList: true, subtree: true, attributeFilter: ['hidden', 'aria-valuenow'] });
   document.addEventListener('pointerdown', e => { if (mnProjAberto && !e.target.closest?.('.mn-pj')) { mnProjAberto = false; pintarMenu(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && mnProjAberto) { e.preventDefault(); mnProjAberto = false; pintarMenu(); MN.pb.focus({ preventScroll: true }); } });
 }
 function pintarVoz() {
   if (!MN.voz) return; const on = $('voz').getAttribute('aria-pressed') === 'true', t = on ? 'ligada' : 'desligada';
-  MN.voz.hidden = $('voz').hidden; MN.voz.querySelector('.mn-vs').textContent = t; MN.voz.classList.toggle('lig', on); MN.voz.setAttribute('aria-label', 'Voz, ' + t); MN.voz.title = 'Voz: ' + t;
+  const pr = document.querySelector('#voz-prog [role=progressbar]'), bx = !$('voz-prog').hidden && on ? (pr ? `baixando ${pr.getAttribute('aria-valuenow')}%` : 'preparando…') : '';   // o download só aparece enquanto acontece
+  MN.voz.hidden = $('voz').hidden; MN.voz.querySelector('.mn-vs').textContent = bx || t; MN.voz.classList.toggle('bx', !!bx); MN.voz.classList.toggle('lig', on); MN.voz.setAttribute('aria-label', 'Voz, ' + (bx || t)); MN.voz.title = 'Voz: ' + (bx || t);
 }
 function pintarMenu() {
   if (!painelOn || !MN.topo || !D) return;
