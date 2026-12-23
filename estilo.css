@@ -66,7 +66,7 @@ textarea{resize:vertical}
 .cv-tirar{border:0;background:none;color:var(--muted);font-size:18px;min-width:28px;min-height:28px;cursor:pointer}.cv-dica{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:-4px}.cv-dica .lk{min-height:28px;font-size:13px}.conversa.soltar{outline:2px dashed var(--accent);outline-offset:-4px}
 
 /* concluir frente */
-.fc.sf .fr{grid-column:1;grid-row:1/3}.fa{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end}.fa>.lk.fim{margin:0 auto 0 12px;white-space:nowrap;min-height:40px;font-size:13px;font-weight:400}.fb{display:flex;flex:none;align-items:center}.fb>.est{width:40px}.fb>.sw{width:52px}.fc>.et{grid-row:3}.fc>.ff{grid-row:3}
+.fc.sf .fr{grid-column:1/-1;grid-row:1;padding-bottom:9px}.fc.sf .fr small{padding-right:96px}.fc.sf>.est,.fc.sf>.sw{grid-row:1;align-self:end;height:28px;min-height:28px}.fa{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end}.fa>.lk.fim{margin:0 auto 0 12px;white-space:nowrap;min-height:40px;font-size:13px;font-weight:400}.fb{display:flex;flex:none;align-items:center}.fb>.est{width:40px}.fb>.sw{width:52px}.fc>.et{grid-row:3}.fc>.ff{grid-row:3}
 .ff{grid-column:1/-1;display:grid;gap:6px;padding:4px 14px 14px;border-top:1px solid var(--line)}.ff label{font-size:14px;font-weight:500;margin-top:6px}.ff textarea{min-height:60px}.ff .aviso{color:var(--warn)}.ff .acts{margin-top:6px;gap:8px}
 .fz{padding:4px 14px 12px}.fz>.fzi:first-child{border-top:0}.fzi{border-top:1px solid var(--line);padding:10px 2px;display:grid;gap:4px}.fzi>b{font-weight:600}
 .fzi dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 12px;font-size:14px}.fzi dt{color:var(--muted)}.fzi dd{margin:0}.fzi .lk{justify-self:start;min-height:32px;font-size:13px}
@@ -174,7 +174,7 @@ body.cv-aberta .brand canvas{width:200px;height:140px}
 
 /* Mesa, correção B: descrição em 2 linhas nos cartões fechados; download da voz no celular; esqueleto de margem a margem */
 .voz-prog[hidden]{display:none}
-@media(min-width:1280px){.cartao .row[aria-expanded=false] .u{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
+@media(min-width:1280px),(max-width:560px){.cartao .row[aria-expanded=false] .u{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
 @media(max-width:560px){
 .voz-prog.faixa-voz{display:flex;align-items:center;gap:10px;max-width:none;margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px}
 .voz-prog.faixa-voz p{white-space:nowrap}.voz-prog.faixa-voz .barra{flex:1;min-width:40px}.voz-prog.faixa-voz .muted{display:none}.voz-prog.faixa-voz .lk{min-height:32px;flex:none}
