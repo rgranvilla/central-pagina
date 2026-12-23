@@ -129,7 +129,7 @@ const PF = (() => {
   function reposicionar() {
     const a = $('pq-falar'); if (!a || !C || !a._ok) return; const e = C.espaco(), lista = innerWidth >= 1440 ? 320 : 280;
     const semLista = e.conv > 0 && innerWidth - e.conv - (e.menu ? 68 : 292) - lista < LEITOR_MIN; if (!semLista) listaVez = false;
-    document.body.classList.toggle('pq-lista-oculta', semLista); document.body.classList.toggle('pq-lista-vez', semLista && listaVez);
+    document.body.classList.toggle('pq-lista-oculta', semLista); document.body.classList.toggle('pq-lista-vez', semLista && (listaVez || !C.escolheu()));   // sem pesquisa escolhida a lista aparece e a leitura espera
     const rec = semLista || !cabe();
     document.body.classList.toggle('pq3-recolhida', rec); if (!rec) aberta = false;
     a.classList.toggle('aberta', rec && aberta); $('pq3-abrir').hidden = !rec || aberta; $('pq3-fechar').hidden = !rec;
@@ -256,7 +256,7 @@ const PF = (() => {
   }
   function ligarJanela() {
     const f = $('pq-novo'); if (!f || f._ok) return; f._ok = true;
-    $('pq-pedir').onclick = () => abrirNovo(); $('pq-voltar').onclick = () => vezDaLista(true, true); $('pqn-cancelar').onclick = () => fecharNovo();
+    $('pq-pedir').onclick = () => abrirNovo(); $('pqn-cancelar').onclick = () => fecharNovo();
     $('pqn-form').onsubmit = e => { e.preventDefault(); enviarNovo(); };
     let baixo = false; f.onpointerdown = e => { baixo = e.target === f; }; f.onclick = e => { if (e.target === f && baixo) fecharNovo(); baixo = false; };
     f.onkeydown = e => {

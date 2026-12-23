@@ -41,7 +41,7 @@ body:not(.cv-aberta) .pq3-comp{padding-bottom:84px}   /* o ícone da Conversa ge
 .pq3-pn{display:grid;gap:8px;margin-top:10px}.pq3-desc{line-height:1.45}
 .pq3-sobre{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:0 4px 0 10px;font-size:13px;min-width:0}.pq3-sobre-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pq3-sobre .lk{font-size:13px;flex:none}
 .pq3-pn textarea{width:100%;min-height:0;resize:vertical}
-.pq3-ac{display:flex;align-items:center;gap:10px}.pq3-nota{flex:1 1 0;min-width:0;font-size:12px;line-height:1.35}.pq3-ac .btn{flex:none;min-width:0;text-align:center;margin-left:auto;padding:8px 12px}
+.pq3-ac{display:grid;gap:8px}.pq3-nota{font-size:12px;line-height:1.4}.pq3-nota:empty{display:none}.pq3-ac .btn{width:100%;min-width:0;text-align:center}   /* a nota numa linha, na largura da coluna, e o botão embaixo, também inteiro */
 .pq3-fila-aviso{color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:14px;max-width:64ch}
 
 /* o balão: sempre à vista, apagado; acende no hover e no foco; alvo de 44 px (a margem negativa não aumenta a linha) */
@@ -57,7 +57,7 @@ body:not(.cv-aberta) .pq3-comp{padding-bottom:84px}   /* o ícone da Conversa ge
 .pq2-r .pq2-m{flex-wrap:wrap;row-gap:4px}   /* com a marca "resposta nova" o estado não se parte em duas linhas: a marca desce */
 
 /* com a Conversa geral aberta o leitor (que é um <main>) herdava a margem do menu e o respiro da conversa; a margem da conversa fica no .vpesq (392 px; 536 a partir de 1700) */
-body.cv-aberta.pesq-desk main.pq2-leitor{margin:0;padding-right:40px;max-width:980px}
+body.cv-aberta.pesq-desk main.pq2-leitor{margin:0;padding-right:40px;max-width:720px}   /* com a conversa aberta a leitura usa a largura livre: de 480 a 720 px */
 body.cv-aberta.pesq-desk .vpesq{padding-right:392px}
 body.pesq-desk.pq3-recolhida .pq2-leitor{padding-top:76px}
 
@@ -85,7 +85,7 @@ body.pesq-desk.pq-lista-oculta .vpesq{grid-template-columns:var(--mnw) minmax(0,
 body.pesq-desk.pq-lista-oculta .pq2-lista{display:none}
 body.pesq-desk.pq-lista-oculta.pq-lista-vez .pq2-lista{display:flex}
 body.pesq-desk.pq-lista-oculta.pq-lista-vez .pq2-leitor{display:none}
-body.pesq-desk.pq-lista-oculta:not(.pq-lista-vez) .pq-voltar{display:inline-flex;align-items:center;position:absolute;top:16px;left:calc(var(--mnw) + 24px);z-index:4}
+body.pesq-desk.pq-lista-oculta:not(.pq-lista-vez) .pq-voltar{display:inline-flex;align-items:center;margin-bottom:10px}
 }
 @media(min-width:1280px) and (prefers-color-scheme:dark){.pq2-pedir{background:var(--ind-soft)}}
 @media(min-width:1700px){body.cv-aberta.pesq-desk .vpesq{padding-right:536px}body.pesq-desk.pq3-recolhida.cv-aberta .pq3{right:536px}}

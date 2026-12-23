@@ -364,7 +364,7 @@ function irDesk(v, foco) {
   deskV = v; history.replaceState(null, '', v === 'pesq' ? '#pesquisas' : v === 'arq' ? Arq.endereco() : location.pathname + location.search); scrollTo({ top: 0 });
   deskVista(); if (foco) foco();
 }
-let pqFiltro = 'todas', pqAberta = null; const pqResp = {};   // pqResp: a resposta dada aqui a uma pesquisa (opção, pergunta e opções do cartão), para mostrar a confirmação depois que o cartão sai da Mesa
+let pqFiltro = 'todas', pqAberta = null, pqEscolheu = false; const pqResp = {};   // pqResp: a resposta dada aqui a uma pesquisa (opção, pergunta e opções do cartão), para mostrar a confirmação depois que o cartão sai da Mesa
 const pqVisivel = p => pqFiltro === 'todas' || (p.k === pqAberta && !!pqResp[p.k]) || (pqFiltro === 'decidir' ? p.e === 'wait' : p.e === 'run');
 function deskVista() {
   const base = !!D && dentroAgora, on = base && larga.matches && deskV === 'pesq', onA = base && deskV === 'arq', v = $('v-pesq');
@@ -386,7 +386,7 @@ function deskVista() {
       const caixa = el('section', 'pq2-g'), ul = el('ul', 'pq2-u'); caixa.setAttribute('aria-label', g.n);
       caixa.append(el('div', 'pq2-n', g.n + (cur === 'all' && J.length > 1 ? ' · ' + nome(g.j) : '')));
       g.l.forEach(p => {
-        const li = el('li'), b = btn('pq2-r ' + p.e, '', () => { pqAberta = p.k; deskVista(); PF.listaVez(false, true); }), m = el('span', 'pq2-m'), q = quandoCurto(p.em || p.criada);
+        const li = el('li'), b = btn('pq2-r ' + p.e, '', () => { pqAberta = p.k; pqEscolheu = true; deskVista(); PF.listaVez(false, true); }), m = el('span', 'pq2-m'), q = quandoCurto(p.em || p.criada);
         b.dataset.k = p.k; if (p.k === pqAberta) b.setAttribute('aria-current', 'true');
         m.append(el('i'), p.fila ? PF.rotuloFila(p) : `${SP[p.e][1]}${q ? ' · ' + q : ''}`); const nv = PF.novas(p); if (nv) m.append(el('span', 'pq2-nova', nv === 1 ? '1 resposta nova' : `${nv} respostas novas`));
         b.append(el('span', 'pq2-t', p.titulo), m); li.append(b); ul.append(li);
@@ -427,16 +427,17 @@ function pqDecisao(p, card) {
   }
   return s;
 }
+const pqVoltar = () => btn('lk pq-voltar', 'Voltar à lista', () => PF.listaVez(true, true));   // só aparece quando a lista está escondida (Conversa geral aberta e pouco espaço)
 function pqLeitor(p, tema) {
   const c = $('pq-leitor'), card = p && p.pedido ? P.find(x => x.k === `${p.j}/${p.pedido}`) : null, sig = JSON.stringify([p, tema, p && pqResp[p.k], card?.rc, card?.s]);
   if (c._sig === sig) return; c._sig = sig;
   if (!p) { c.replaceChildren(el('p', 'muted', 'Nenhuma pesquisa para ler.')); return; }
-  if (p.fila) { c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(...PF.leitorFila(p, tema)); return; }
+  if (p.fila) { c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(pqVoltar(), ...PF.leitorFila(p, tema)); return; }
   if (p.ped) delete pqResp[p.k];   // o cartão voltou a esperar (desfez): a decisão volta inteira
   const ap = p.apontamentos || [], n = ap.length, q = quandoCurto(p.em || p.criada), cab = el('div', 'pq2-cab'), meta = el('div', 'pq2-meta');
   const sit = `${p.s === 'concluida' ? (q === 'hoje' ? 'Concluída hoje' : 'Concluída em ' + q) : 'Em andamento'} · ${n ? plural(n, 'apontamento', 'apontamentos') : 'sem apontamentos'}`;
   meta.append(el('span', 'pq2-tag', tema)); if (p.e === 'wait') meta.append(el('b', 'pq2-esp', 'Espera você')); meta.append(el('span', p.e === 'wait' ? 'pq2-sec2' : '', sit));
-  const h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h'; h.tabIndex = -1; cab.append(meta, h); if (p.resposta) cab.append(el('p', 'pq2-resp', p.resposta));
+  const h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h'; h.tabIndex = -1; cab.append(pqVoltar(), meta, h); if (p.resposta) cab.append(el('p', 'pq2-resp', p.resposta));
   const nos = [cab], dec = pqDecisao(p, card); if (dec) nos.push(dec);
   if (p.resultado) { const s = el('section', 'pq2-sec'), t = el('h3', '', 'Resultado'); s.append(t, el('p', 'pq2-res', p.resultado)); nos.push(s); }
   const s = el('section', 'pq2-sec'), t = el('h3', '', 'Apontamentos'); s.append(t);
@@ -470,6 +471,7 @@ Arq.conectar({
   fundo: () => FUNDO(),
 });
 PF.conectar({
+  escolheu: () => pqEscolheu,
   dados: () => D, projs: () => J, cur: () => cur, nomeProj: nome, doc: { test: t => DOC.test(t) }, dizer, fundo: () => FUNDO(),
   por: (j, ev) => Dados.por(j, ev), saida: () => Dados.saida(), descartar: id => Dados.descartar(id), tirar: id => Dados.tirar(id),
   redesenhar: () => { montar(); draw(); }, abrir: k => { pqAberta = k; }, curto: quandoCurto, ha, espaco: () => ({ conv: cvAberta ? (assim.matches ? 536 : 392) : 0, menu: mnR() })   // a margem que a Conversa geral tira da tela: 536 px a partir de 1700, 392 abaixo,
