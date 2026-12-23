@@ -369,7 +369,7 @@ const pqVisivel = p => pqFiltro === 'todas' || (p.k === pqAberta && !!pqResp[p.k
 function deskVista() {
   const base = !!D && dentroAgora, on = base && larga.matches && deskV === 'pesq', onA = base && deskV === 'arq', v = $('v-pesq');
   document.body.classList.toggle('pesq-desk', on || (onA && larga.matches)); document.body.classList.toggle('arq-desk', onA); v.hidden = !on; $('v-arq').hidden = !onA;   // pesq-desk também vale para a Arquitetura: é "tela própria, sem a Mesa"
-  menuLugar(on ? 'pq-menu' : onA && larga.matches ? 'aq-menu' : null); pintarMenu();
+  menuLugar(on ? 'pq-menu' : onA && larga.matches ? 'aq-menu' : null); pintarMenu(); document.body.classList.toggle('mn-red', mnR());
   if (onA) Arq.pintar($('aq-corpo')); else Arq.sair();
   barra();   // dentro da Arquitetura nenhum item da barra de baixo fica marcado
   if (!on) return;
