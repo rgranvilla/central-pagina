@@ -77,10 +77,10 @@ function agir(p, evento, aviso, foco = true, extra = {}) {
   montar(); draw(); (foco && $('b' + p.k) || $('projs').firstChild).focus(); dizer(aviso, item);
 }
 function responder(p, x) { x = x.trim(); if (!x) return; delete draft[p.k]; agir(p, { tipo: 'resposta', texto: x }, 'Resposta pronta. Enviando em 10 segundos.', true, { base: assinatura(p.j, p.id) }); }
-function criar(t, j, origem) {
+function criar(t, j, origem, frenteDoPedido) {
   if (fr && F.find(f => f.k === fr)?.j !== j) fr = null;
   const p = { j, id: 'p' + Date.now() }; p.k = `${j}/${p.id}`; open = p.k; if (cur !== 'all') cur = j;
-  const frente = fr ? fr.slice(j.length + 1) : GERAL, oculta = F.find(f => f.k === `${j}/${frente}`)?.off;
+  const frente = fr ? fr.slice(j.length + 1) : frenteDoPedido || GERAL, oculta = F.find(f => f.k === `${j}/${frente}`)?.off;
   agir(p, { tipo: 'pedido', texto: t, frente, ...(origem ? { origem } : {}) }, `Pedido criado em ${nome(j)}.${oculta ? ' A frente dele está desabilitada: habilite para ver.' : ''}`);
 }
 
@@ -103,6 +103,7 @@ function item(p) {
   const d = el('div', 'open');
   if (p.c) d.append(el('p', 'ctx', p.c));
   if (p.link && /^https:\/\//.test(p.link.u)) { const a = el('a', 'lk', p.link.t); a.href = p.link.u; a.target = '_blank'; a.rel = 'noopener noreferrer'; d.append(a); }
+  else if (p.link && /^#arquitetura(\/[a-z0-9_-]{1,80})?$/.test(p.link.u)) { const a = el('a', 'lk', p.link.t); a.href = p.link.u; d.append(a); }   // a proposta da Arquitetura abre na própria página
   if (p.cmd) {
     const c = el('div', 'cmd');
     c.append(el('code', '', p.cmd), btn('btn', 'Copiar', async () => { try { await navigator.clipboard.writeText(p.cmd); dizer('Comando copiado.'); } catch { dizer('Não deu para copiar. Selecione o texto do comando.'); } }));
@@ -354,16 +355,20 @@ function pesquisas() {
 /* ---------- Pesquisas no computador (a partir de 1280 px): trilho, lista por tema e, nas próximas etapas, o leitor ----------
    Mesma massa de dados da seção da Mesa; nenhum campo novo. Fica na mesma página: #pesquisas no endereço liga a tela. */
 const quandoCurto = iso => !iso ? '' : hoje(iso) ? 'hoje' : new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-let deskV = location.hash === '#pesquisas' ? 'pesq' : 'mesa';
+const deskDe = h => h === '#pesquisas' ? 'pesq' : /^#arquitetura(\/|$)/.test(h) ? 'arq' : 'mesa';   // as três telas do menu: Mesa, Pesquisas, Arquitetura
+let deskV = deskDe(location.hash);
 function irDesk(v, foco) {
-  deskV = v; history.replaceState(null, '', v === 'pesq' ? '#pesquisas' : location.pathname + location.search); scrollTo({ top: 0 });
+  deskV = v; history.replaceState(null, '', v === 'pesq' ? '#pesquisas' : v === 'arq' ? Arq.endereco() : location.pathname + location.search); scrollTo({ top: 0 });
   deskVista(); if (foco) foco();
 }
 let pqFiltro = 'todas', pqAberta = null; const pqResp = {};   // pqResp: a resposta dada aqui a uma pesquisa (opção, pergunta e opções do cartão), para mostrar a confirmação depois que o cartão sai da Mesa
 const pqVisivel = p => pqFiltro === 'todas' || (p.k === pqAberta && !!pqResp[p.k]) || (pqFiltro === 'decidir' ? p.e === 'wait' : p.e === 'run');
 function deskVista() {
-  const on = !!D && larga.matches && dentroAgora && deskV === 'pesq', v = $('v-pesq');
-  document.body.classList.toggle('pesq-desk', on); v.hidden = !on; menuLugar(on); pintarMenu(); if (!on) return;
+  const base = !!D && dentroAgora, on = base && larga.matches && deskV === 'pesq', onA = base && deskV === 'arq', v = $('v-pesq');
+  document.body.classList.toggle('pesq-desk', on || (onA && larga.matches)); document.body.classList.toggle('arq-desk', onA); v.hidden = !on; $('v-arq').hidden = !onA;   // pesq-desk também vale para a Arquitetura: é "tela própria, sem a Mesa"
+  menuLugar(on ? 'pq-menu' : onA && larga.matches ? 'aq-menu' : null); pintarMenu();
+  if (onA) Arq.pintar($('aq-corpo')); else Arq.sair();
+  if (!on) return;
   document.querySelectorAll('.pq2-f').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === pqFiltro));
   const itens = pesqItens(), grupos = pesqGrupos(itens.filter(pqVisivel)), flat = grupos.flatMap(g => g.l), c = $('pq-grupos');
   if (!flat.some(p => p.k === pqAberta)) pqAberta = flat[0]?.k || null;   // sem escolha (ou a escolhida saiu do filtro): a primeira da lista
@@ -432,8 +437,32 @@ function pqLeitor(p, tema) {
   nos.push(s); c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(...nos);
 }
 document.querySelectorAll('.pq2-f').forEach(b => { b.onclick = () => { pqFiltro = b.dataset.f; deskVista(); }; });
-const naMesa = () => { if (deskV === 'pesq') irDesk('mesa'); };   // quem usa o menu na tela de Pesquisas e pede algo da Mesa volta primeiro para ela
-addEventListener('hashchange', () => { deskV = location.hash === '#pesquisas' ? 'pesq' : 'mesa'; deskVista(); });
+const naMesa = () => { if (deskV !== 'mesa') irDesk('mesa'); };   // quem usa o menu na tela de Pesquisas e pede algo da Mesa volta primeiro para ela
+addEventListener('hashchange', () => { deskV = deskDe(location.hash); if (deskV === 'arq') Arq.abrirPeloEndereco(location.hash); deskVista(); });
+
+/* a Arquitetura (arquitetura.js): o que ela precisa da página, e só isso */
+Arq.conectar({
+  dados: () => D?.arquitetura,
+  proj: () => cur !== 'all' ? cur : (J.find(j => D.arquitetura?.[j.id]?.length) || J[0])?.id,
+  nomeProj: () => nome(cur !== 'all' ? cur : (J.find(j => D.arquitetura?.[j.id]?.length) || J[0])?.id),
+  carga: () => Dados.servidor.ativo() ? Dados.servidor.estadoPasta('arquitetura') : 'desligado',
+  carregar: () => Dados.servidor.carregarPasta('arquitetura').catch(() => {}),
+  mudou: () => deskVista(),
+  endereco: () => history.replaceState(null, '', Arq.endereco()),
+  card: (j, id) => P.find(x => x.k === `${j}/${id}`),
+  resps: j => {   // as respostas do dono: as que o servidor já tem e as que ainda estão na caixa de saída
+    const chegou = new Set((D.respostas[j] || []).map(([id]) => id));
+    return [...(D.respostas[j] || []).filter(([, e]) => e.tipo === 'resposta').map(([id, e]) => ({ id, pedido: e.pedido, texto: e.texto, em: e.em, pend: false })),
+      ...Dados.saida().filter(i => i.projeto === j && !chegou.has(i.id) && !i.conflito && i.evento.tipo === 'resposta').map(i => ({ id: i.id, pedido: i.evento.pedido, texto: i.evento.texto, em: i.evento.em, pend: !i.foi }))].sort((a, b) => a.id < b.id ? -1 : 1);
+  },
+  responder: (card, texto) => { responder(card, texto); $('aq-conf')?.focus({ preventScroll: true }); },
+  criar: (texto, j, origem) => criar(texto, j, origem, 'arquitetura'),
+  pedidoAberto: texto => P.some(p => p.t === texto && p.s !== 'done'),
+  pedidos: () => P.filter(p => p.s !== 'done' && /^(Pedir ao Fauré|Atualizar o retrato da arq|Medir |Fazer o mapa )/.test(p.t || '')).map(p => p.k).join(),
+  fundo: () => FUNDO(),
+});
+if (deskV === 'arq') Arq.abrirPeloEndereco(location.hash);
+$('aq-volta').onclick = () => irDesk('mesa');
 
 /* ---------- desenhar sem tirar o foco de quem está escrevendo ---------- */
 function draw() {
@@ -1019,7 +1048,7 @@ function acomodar() {
     menuCriar(); const rod = el('div', 'mn-rod'); rod.append(MN.voz, levar('rodape'));
     const rolo = el('div', 'mn-rolo'), pe = el('div', 'mn-pe'); rolo.append(levar('frentes')); pe.append(...['tiles', 'env'].map(levar), rod);   // só a lista de Trabalho rola; o topo (projeto, módulos) e o pé (resumo, consumo, ambientes, voz, configurações) ficam à vista
     p.replaceChildren(MN.topo, MN.proj, MN.mod, rolo, pe);
-  } else { $('equipe').hidden = true; menuLugar(false); while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } p.replaceChildren(); }
+  } else { $('equipe').hidden = true; menuLugar(null); while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } p.replaceChildren(); }
   document.body.classList.toggle('mn-red', mnR());
   if (!$('voz').hidden) vozRetexto();
 }
@@ -1031,7 +1060,7 @@ function painelSobre(on) {
 $('aba-painel').onclick = () => painelSobre(!document.body.classList.contains('painel-sobre'));
 /* com o menu reduzido (ou na tela de Pesquisas) não há gaveta: o menu já cabe */
 function abaPainel() {
-  const b = $('aba-painel'), n = V().filter(p => p.s === 'wait').length, e = $('aba-n'); b.hidden = !(painelOn && cvAberta && !assim.matches && !mnRed && deskV !== 'pesq'); e.textContent = n || ''; e.hidden = !n;
+  const b = $('aba-painel'), n = V().filter(p => p.s === 'wait').length, e = $('aba-n'); b.hidden = !(painelOn && cvAberta && !assim.matches && !mnRed && deskV === 'mesa'); e.textContent = n || ''; e.hidden = !n;
   b.setAttribute('aria-label', n ? `Mostrar o painel. ${n} ${n > 1 ? 'esperam' : 'espera'} você` : 'Mostrar o painel'); b.title = 'Mostrar o painel';
 }
 /* celular (até 560 px): uma coluna, abas com número, barra de baixo Mesa / Pesquisas / Painel */
@@ -1042,7 +1071,7 @@ function abas() {
     b.id = 'ab-' + k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', aba === k); b.append(el('span', '', t), el('b', '', String(q))); if (par) { b.append(el('i', 'par', par + ' parado' + (par > 1 ? 's' : ''))); } d.append(b);
   }); return d;
 }
-function irVista(v) { vista = v; if (v === 'painel') verF = true; barra(); if (D) draw(); scrollTo({ top: 0 }); }   // no Painel do celular as frentes já vêm abertas, para tocar numa
+function irVista(v) { if (deskV !== 'mesa') irDesk('mesa'); vista = v; if (v === 'painel') verF = true; barra(); if (D) draw(); scrollTo({ top: 0 }); }   // no Painel do celular as frentes já vêm abertas, para tocar numa
 function barra() {
   const on = cel.matches && dentroAgora; document.body.classList.toggle('cel', on); if (on) $('novo').placeholder = 'O que você precisa? Peça algo'; else if (!painelOn) $('novo').removeAttribute('placeholder'); document.body.dataset.vista = on ? vista : '';
   const b = $('bbar'); b.hidden = !on; if (!on) return;
@@ -1083,10 +1112,9 @@ function menuCriar() {
   pb.append(ICO.pasta(), el('span', 'mn-t mn-pn'), el('span', 'mn-t mn-cv', '▾'), el('span', 'mn-let')); pj.append(lb, pb, pop); MN.proj = pj; MN.pb = pb; MN.pop = pop;
   const md = el('div', 'mn-md'), l = el('div', 'mn-list'); md.append(el('div', 'mn-lbl', 'Módulos'), l); md.setAttribute('role', 'group'); md.setAttribute('aria-label', 'Módulos');
   MODULOS.forEach(([id, nome]) => {
-    const em = id === 'arq', b = btn('mi', '', () => { if (em) return; if (id === 'mesa') { if (deskV === 'pesq') irDesk('mesa', () => b.focus({ preventScroll: true })); else { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); } } else irDesk('pesq', () => $('pq-tit').focus({ preventScroll: true })); });
+    const b = btn('mi', '', () => { if (id === 'mesa') { if (deskV !== 'mesa') irDesk('mesa', () => b.focus({ preventScroll: true })); else { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); } } else if (id === 'arq') irDesk('arq', () => $('aq-tit')?.focus({ preventScroll: true })); else irDesk('pesq', () => $('pq-tit').focus({ preventScroll: true })); });
     b.id = 'mn-' + id; b.dataset.mod = id; b.append(ICO[id](), el('span', 'mn-t', nome));
-    if (em) { b.setAttribute('aria-disabled', 'true'); b.classList.add('em'); b.append(el('span', 'mn-t mn-em', 'em breve')); b.title = 'Arquitetura: a tela ainda não existe (em breve)'; }
-    else { const n = el('span', 'bdg'), p = el('span', 'pt'); p.setAttribute('aria-hidden', 'true'); b.append(n, p); b.title = nome; }
+    const n = el('span', 'bdg'), p = el('span', 'pt'); p.setAttribute('aria-hidden', 'true'); b.append(n, p); b.title = nome;
     l.append(b);
   }); MN.mod = md;
   const v = btn('mi', '', () => { if (!$('voz').hidden) $('voz').click(); }); v.id = 'mn-voz'; v.append(ICO.voz(), el('span', 'mn-t', 'Voz'), el('span', 'mn-t mn-vs')); MN.voz = v;
@@ -1110,8 +1138,9 @@ function pintarMenu() {
     const n = P.filter(p => p.s === 'wait' && soltas(p) && (k === 'all' || p.j === k)).length, b = btn('mi' + (cur === k ? ' on' : ''), '', () => { mnProjAberto = false; escolherProj(k); MN.pb.focus({ preventScroll: true }); });
     if (cur === k) b.setAttribute('aria-current', 'true'); b.append(el('span', 'mn-pt', t), el('span', 'mn-ps', n ? ver(n) : 'nada espera')); return b;
   }));
-  [['mesa', wait], ['pesq', pq]].forEach(([id, n]) => {
-    const b = $('mn-' + id), nome = id === 'mesa' ? 'Mesa' : 'Pesquisas', ativo = (deskV === 'pesq') === (id === 'pesq');
+  const aq = P.filter(p => p.s === 'wait' && /^arq-/.test(p.id) && (cur === 'all' || p.j === cur)).length;   // propostas da Arquitetura que esperam decisão: o cartão delas já está na Mesa
+  [['mesa', wait], ['pesq', pq], ['arq', aq]].forEach(([id, n]) => {
+    const b = $('mn-' + id), nome = id === 'mesa' ? 'Mesa' : id === 'pesq' ? 'Pesquisas' : 'Arquitetura', ativo = deskV === id;
     b.classList.toggle('on', ativo); if (ativo) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     b.querySelector('.bdg').textContent = n || ''; b.querySelector('.bdg').hidden = !n; b.querySelector('.pt').hidden = !n; b.setAttribute('aria-label', n ? `${nome}, ${ver(n)}` : nome);
   });
@@ -1124,10 +1153,12 @@ function mnReduzir(v) {
   if (D) { frentes(); pintarMenu(); abaPainel(); }
 }
 /* o menu mora na Mesa; na tela de Pesquisas ele vai para a coluna da esquerda dela, o mesmo menu, e volta ao sair */
-function menuLugar(on) {
-  const p = $('painel'), slot = $('pq-menu'), foco = p.contains(document.activeElement) ? document.activeElement : null;
-  if (on && p.parentNode !== slot) { MN.casa = document.createComment('painel'); p.before(MN.casa); slot.append(p); foco?.focus({ preventScroll: true }); }
-  else if (!on && p.parentNode === slot) { MN.casa.replaceWith(p); foco?.focus({ preventScroll: true }); }
+function menuLugar(slotId) {   // slotId: 'pq-menu' (Pesquisas), 'aq-menu' (Arquitetura) ou null (volta para casa)
+  const p = $('painel'), slot = slotId ? $(slotId) : null, foco = p.contains(document.activeElement) ? document.activeElement : null;
+  if (p.parentNode === slot) return;
+  if (MN.casa?.parentNode) { MN.casa.replaceWith(p); MN.casa = null; }   // antes de ir a outro lugar, volta para casa
+  if (slot) { MN.casa = document.createComment('painel'); p.before(MN.casa); slot.append(p); }
+  foco?.focus({ preventScroll: true });
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && sdAberta) { fecharSessao(); return; } if (e.key === 'Escape' && document.body.classList.contains('painel-sobre')) { painelSobre(false); return; } if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && painelOn) { e.preventDefault(); $('novo').focus(); } });
 Voz.aoMudar(() => { if (D) pintarFala(); });
@@ -1211,7 +1242,7 @@ function situacaoServidor() {
 }
 /* ---------- janela de Configurações: voz, servidor da Central e este aparelho ---------- */
 let cfgOrigem = null;
-const FUNDO = () => [document.querySelector('main'), $('v-pesq'), $('conversa'), $('fab'), $('bbar'), $('faixa')];   // o que fica parado (inert) enquanto a janela está aberta
+const FUNDO = () => [document.querySelector('main'), $('v-pesq'), $('v-arq'), $('conversa'), $('fab'), $('bbar'), $('faixa')];   // o que fica parado (inert) enquanto a janela está aberta
 const cfgAberta = () => !$('cfg').hidden;
 function abrirCfg(foco) {
   if (!cfgAberta()) {

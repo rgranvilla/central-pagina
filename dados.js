@@ -148,8 +148,9 @@ const Dados = (() => {
   const SRV_END = 'central.servidor.endereco', SRV_CHAVE = 'central.servidor.chave', SRV_DESDE = 'central.servidor.desde';
   const Srv = (() => {
     /* quantos trechos tem o caminho de cada pasta: PASTA/PROJETO/ID (3), lidas/PROJETO/NOME/ID (4), frentes/PROJETO (2), projetos e vista (1) */
-    const FORMA = { conversa: 3, respostas: 3, estado: 3, pesquisas: 3, painel: 3, lidas: 4, frentes: 2, topicos: 2, projetos: 1, vista: 1 };
-    const PASTAS = Object.keys(FORMA), LISTAS = PASTAS.filter(p => FORMA[p] > 1), VIDA = 60000;   // sem sinal por ~60 s: reconecta (o servidor manda um a cada 25 s)
+    const FORMA = { conversa: 3, respostas: 3, estado: 3, pesquisas: 3, painel: 3, arquitetura: 3, lidas: 4, frentes: 2, topicos: 2, projetos: 1, vista: 1 };
+    /* arquitetura/ não entra na carga da abertura: a página a lê quando a área abre (carregarPasta); o fluxo de eventos já entrega o que muda */
+    const SOB_DEMANDA = ['arquitetura'], PASTAS = Object.keys(FORMA), LISTAS = PASTAS.filter(p => FORMA[p] > 1 && !SOB_DEMANDA.includes(p)), VIDA = 60000;   // sem sinal por ~60 s: reconecta (o servidor manda um a cada 25 s)
     const TIPOS = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', json: 'application/json' };   // o que o servidor aceita como anexo
     const extensao = n => (/\.([A-Za-z0-9]+)$/.exec(n || '') || [])[1]?.toLowerCase() || '';
     const vazio = () => Object.fromEntries(PASTAS.map(p => [p, FORMA[p] === 1 ? null : {}]));
@@ -209,8 +210,9 @@ const Dados = (() => {
     }
     /* Carga paginada: segue `proximo` até o fim (mesmo prefixo, `cursor=`), por pasta e em paralelo. `primeira` resolve quando
        a primeira página de cada pasta chegou: a página já desenha a conversa e as páginas seguintes entram conforme chegam. */
+    const sobDemanda = {};
     function carregar() {
-      let abrir; primeira = new Promise(r => { abrir = r; }); lido = false; erroCarga = null;
+      let abrir; primeira = new Promise(r => { abrir = r; }); lido = false; erroCarga = null; for (const k in sobDemanda) sobDemanda[k] = { estado: 'nunca', p: null, ciclo: -1 };   // a carga geral recomeçou (ex.: o servidor não guardava mais o ponto): o que é sob demanda se lê de novo
       const c0 = ciclo, vivo = () => { if (c0 !== ciclo) throw Object.assign(new Error('carga cancelada'), { cancelada: true }); };   // trocar ou desligar o servidor durante a carga: a carga velha para e não grava nada
       return (async () => {
         try {
@@ -227,6 +229,26 @@ const Dados = (() => {
         } catch (e) { if (!e.cancelada) erroCarga = e; throw e; } finally { abrir(); }
       })();
     }
+    /* Pasta sob demanda (a Arquitetura): lê o prefixo inteiro, página a página, só quando a área abre. Devolve a mesma promessa enquanto carrega;
+       dá erro se o servidor falhar, e a próxima chamada tenta de novo. `estadoPasta` diz a página o que mostrar: nunca | carregando | ok | erro. */
+    function carregarPasta(pasta) {
+      const s = sobDemanda[pasta] ??= { estado: 'nunca', p: null, ciclo: -1 };
+      if (!ativo() || !SOB_DEMANDA.includes(pasta)) return Promise.resolve();
+      if (s.p && s.ciclo === ciclo && s.estado !== 'erro') return s.p;
+      const c0 = ciclo; s.estado = 'carregando'; s.ciclo = c0;
+      const p = (async () => {
+        let cursor = null;
+        do {
+          const r = await ler(`/v1/docs?prefixo=${pasta}/${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+          if (c0 !== ciclo) return;   // servidor trocado ou desligado no meio: esta carga para e não grava nada
+          (r.docs || []).forEach(d => guardar(d)); cursor = r.proximo || null; aoEvento();
+        } while (cursor);
+        if (c0 === ciclo) { s.estado = 'ok'; aoEvento(); }
+      })();
+      s.p = p; p.catch(() => { if (s.p === p) { s.estado = 'erro'; aoEvento(); } });
+      return p;
+    }
+    const estadoPasta = pasta => ativo() ? (sobDemanda[pasta]?.ciclo === ciclo ? sobDemanda[pasta].estado : 'nunca') : 'desligado';
     const iniciarCarga = () => { if (!carregando) { const p = carregar(); carregando = p; const solta = () => { if (carregando === p) carregando = null; }; p.then(solta, solta); } return carregando; };
     /* Ligado, a leitura da página é só esta: se a primeira página de cada pasta não chegou, falha com o motivo do servidor
        (`servidor: true` avisa a página de que a chave do GitHub não tem nada a ver com isso). */
@@ -250,7 +272,7 @@ const Dados = (() => {
       const um = pasta => porProj({ pasta, faz: x => Array.isArray(x.c) ? x.c : [] });
       return {
         versao: `srv${seq ?? 0}`, completo: seq !== null,   /* falso: ainda chegam páginas; conferir fila e escolher cartão esperam */ projetos: Array.isArray(docs.projetos?.c) ? docs.projetos.c : [], marcas: docs.vista?.c?.marcas || [],
-        frentes: um('frentes'), topicos: um('topicos'), estado: arquivos('estado'), pesquisas: arquivos('pesquisas'),
+        frentes: um('frentes'), topicos: um('topicos'), estado: arquivos('estado'), pesquisas: arquivos('pesquisas'), arquitetura: porProj({ pasta: 'arquitetura', faz: m => Object.entries(m).map(([id, x]) => [id, x.c, x.v]).sort((a, b) => a[0] < b[0] ? -1 : 1) }),   // [id, conteúdo, versão]: a versão diz à tela se o documento mudou
         painel: porProj({ pasta: 'painel', faz: m => Object.fromEntries(Object.entries(m).map(([n, x]) => [n, x.c])) }),
         respostas: falas('respostas', false), conversa: falas('conversa', true), audio: {},   // audio/ não existe no servidor
         lidas: porProj({ pasta: 'lidas', faz: m => new Set(Object.keys(m)) }),
@@ -420,7 +442,7 @@ const Dados = (() => {
     }
     const configurar = (end, ch) => { const e = normalizar(end || mesmaOrigem()); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); localStorage.setItem(SRV_DESDE, new Date().toISOString()); ligar(); return true; };
     const esquecer = () => { localStorage.removeItem(SRV_END); localStorage.removeItem(SRV_CHAVE); localStorage.removeItem(SRV_DESDE); parar(); };
-    return { ativo, endereco, mesmaOrigem, tentar, testeMs: () => ultimoTesteMs, testeStatus: () => ultimoStatus, garantir, sobre, doc, escrever, anexar, baixar, aceito, tiposAceitos, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, recusada: () => ativo() && recusada, aoReligar: f => { aoReligar = f; }, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
+    return { ativo, endereco, mesmaOrigem, tentar, carregarPasta, estadoPasta, testeMs: () => ultimoTesteMs, testeStatus: () => ultimoStatus, garantir, sobre, doc, escrever, anexar, baixar, aceito, tiposAceitos, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, recusada: () => ativo() && recusada, aoReligar: f => { aoReligar = f; }, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
       aoEvento: f => { aoEvento = f; }, aoConexao: f => { aoConexao = f; } };
   })();
 
