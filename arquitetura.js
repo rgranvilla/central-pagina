@@ -49,7 +49,7 @@ const Arq = (() => {
     const vistos = new Set();
     for (const l of lista(d.ligacoes, LIM.ligs)) {
       const de = txt(l?.de, 40), para = txt(l?.para, 40), k = de + '\u0000' + para;
-      if (!ids.has(de) || !ids.has(para) || de === para || vistos.has(k)) { r.ign++; continue; }
+      if (!ids.has(de) || !ids.has(para) || vistos.has(k)) { r.ign++; continue; }
       vistos.add(k); r.ligs.push({ de, para, k, rotulo: txt(l.rotulo, 60), marca: l.marca === 'problema' || l.marca === 'nova' ? l.marca : '' });
     }
     return r;
@@ -88,7 +88,8 @@ const Arq = (() => {
     ids.forEach((id, idx) => { const f = faixaDe.get(gDe(id)), k = f + ':' + col.get(id); if (!celulas.has(k)) celulas.set(k, []); celulas.get(k).push({ id, o: nos.get(id).lin !== null ? nos.get(id).lin : 1000 + idx }); });
     for (const [k, l] of celulas) { const [f, c] = k.split(':').map(Number); l.sort((a, b) => a.o - b.o).forEach((x, r) => { pos.set(x.id, { f, c, r }); linhas[f] = Math.max(linhas[f], r + 1); }); }
     const ncol = Math.max(...[...pos.values()].map(p => p.c)) + 1, gap = Array(ncol).fill(GAP0);
-    E.forEach(l => { if (l.rotulo) { const ca = pos.get(l.de).c, cb = pos.get(l.para).c, g = Math.abs(ca - cb) > 1 ? Math.max(ca, cb) - 1 : Math.min(ca, cb); gap[g] = Math.max(gap[g], larguraRotulo(l.rotulo) + 32); } });   // ligação que cruza colunas: o rótulo mora no vão logo antes do destino
+    E.forEach(l => { if (l.de === l.para) { const c = pos.get(l.de).c; gap[c] = Math.max(gap[c], 20 + (l.rotulo ? larguraRotulo(l.rotulo) : 0) + 30); return; }   // laço: a curva sai pela direita da caixa e o rótulo mora ao lado dela
+      if (l.rotulo) { const ca = pos.get(l.de).c, cb = pos.get(l.para).c, g = Math.abs(ca - cb) > 1 ? Math.max(ca, cb) - 1 : Math.min(ca, cb); gap[g] = Math.max(gap[g], larguraRotulo(l.rotulo) + 32); } });   // ligação que cruza colunas: o rótulo mora no vão logo antes do destino
     const xs = []; let x = M; for (let c = 0; c < ncol; c++) { xs.push(x); x += cw + gap[c]; }
     const y0 = []; let y = M + (faixas[0].gs.some(Boolean) ? 32 : 0);
     faixas.forEach((f, i) => { if (i) y += 32 + (f.gs.some(Boolean) ? 32 : 0); y0.push(y); y += (linhas[i] - 1) * ROW + 56; });
@@ -96,28 +97,144 @@ const Arq = (() => {
     return { nos, E, pos, ncol, gap, volta, cw, W: xs[ncol - 1] + cw + Math.max(M, gap[ncol - 1]), H: y + 12 + M, xs };
   }
 
-  /* geometria de uma ligação: o caminho, se a seta vai ao contrário, e onde pôr o rótulo (no vão logo depois da coluna da esquerda) */
-  function geometria(l, L, h) {
-    const a = L.pos.get(l.de), b = L.pos.get(l.para), ha = h(l.de), hb = h(l.para);
-    if (a.c !== b.c) {
-      const rev = a.c > b.c, [e, d, he, hd] = rev ? [b, a, hb, ha] : [a, b, ha, hb];   // e: o da esquerda; d: o da direita
-      const CWL = L.cw, x1 = e.x + CWL, y1 = e.y + he / 2, x2 = d.x, y2 = d.y + hd / 2, dx = Math.min((x2 - x1) / 2, 120);
-      const P = t => { const u = 1 - t; return [u * u * u * x1 + 3 * u * u * t * (x1 + dx) + 3 * u * t * t * (x2 - dx) + t * t * t * x2, u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y2]; };
-      const xc = x1 + L.gap[e.c] / 2; let melhor = [x1, y1], dist = 1e9;
-      for (let i = 0; i <= 60; i++) { const p = P(i / 60), q = Math.abs(p[0] - xc); if (q < dist) { dist = q; melhor = p; } }
-      /* um candidato por vão que a ligação atravessa (o rótulo fica na própria linha, no meio do trecho, longe das pontas) */
-      const cand = []; for (let g = e.c; g < d.c; g++) { const xg = L.xs[g] + L.cw + L.gap[g] / 2; let m = [xg, y1], q0 = 1e9; for (let i = 0; i <= 120; i++) { const p = P(i / 120), q = Math.abs(p[0] - xg); if (q < q0) { q0 = q; m = p; } } cand.push({ x: xg, y: m[1], g }); }
-      return { d: `M${x1} ${y1}C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}`, rev, modo: 'vao', ax: xc, ay: melhor[1], cand, ponta: rev ? [[x1, y1], [x2, y2]] : [[x1, y1], [x2, y2]] };
+  /* ---------- rotas: traçado ortogonal pelos corredores entre colunas e linhas ----------
+     Cada ligação sai pela direita da caixa de origem (ou desce reta, entre vizinhas) e entra pela esquerda da de destino. O caminho é
+     buscado numa grade de 4 px (A*): caixas e rótulos já postos são obstáculos; curvas custam; correr junto de outra seta custa,
+     para as paralelas se separarem. O rótulo é posto sobre um trecho reto do próprio traçado, onde nada mais passa. */
+  const STUB = 14, TURN = 5;
+  const caminhoD = pts => {
+    let d = `M${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1], b = pts[i], c = pts[i + 1], l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]), r = Math.min(6, l1 / 2, l2 / 2);
+      d += `L${+(b[0] - (b[0] - a[0]) / l1 * r).toFixed(1)} ${+(b[1] - (b[1] - a[1]) / l1 * r).toFixed(1)}Q${b[0]} ${b[1]} ${+(b[0] + (c[0] - b[0]) / l2 * r).toFixed(1)} ${+(b[1] + (c[1] - b[1]) / l2 * r).toFixed(1)}`;
     }
-    const rev = a.y > b.y, [e, d, he] = rev ? [b, a, hb] : [a, b, ha];            // e: o de cima; d: o de baixo
-    if (d.y - e.y <= ROW + 1 && e.f === d.f) {                                        // vizinhos: reta de uma caixa à outra; o rótulo fica na faixa livre entre as linhas
-      const x = e.x + L.cw / 2;
-      return { d: `M${x} ${e.y + he}L${x} ${d.y}`, rev, modo: 'faixa', ax: x + 8, ay: (e.y + he + d.y) / 2, ponta: [[x, e.y + he], [x, d.y]] };
+    const z = pts[pts.length - 1]; return d + `L${z[0]} ${z[1]}`;
+  };
+  const limpa = pts => { const o = []; pts.forEach(p => { if (o.length && o.at(-1)[0] === p[0] && o.at(-1)[1] === p[1]) return; o.push(p); while (o.length >= 3) { const a = o.at(-3), b = o.at(-2), c = o.at(-1); if ((a[0] === b[0] && b[0] === c[0]) || (a[1] === b[1] && b[1] === c[1])) o.splice(-2, 1); else break; } }); return o; };
+  const cortaRet = (s, q) => s.x1 === s.x2 ? s.x1 >= q.x && s.x1 <= q.x + q.w && Math.max(s.y1, s.y2) >= q.y && Math.min(s.y1, s.y2) <= q.y + q.h : s.y1 >= q.y && s.y1 <= q.y + q.h && Math.max(s.x1, s.x2) >= q.x && Math.min(s.x1, s.x2) <= q.x + q.w;
+  function rotear(n, L, caixas, fixos) {
+    const W = Math.ceil(L.W), H = Math.ceil(L.H), P = (W / 4) * (H / 4) > 300000 ? 8 : 4, gw = Math.ceil(W / P) + 2, gh = Math.ceil(H / P) + 2, N = gw * gh;
+    const b6 = new Uint8Array(N), b2 = new Uint8Array(N), bR = new Uint8Array(N), oH = new Uint8Array(N), oV = new Uint8Array(N), dH = new Float32Array(N), dV = new Float32Array(N);
+    const bloquear = (A, r, f) => { for (let cy = Math.max(0, Math.ceil((r.y - f) / P)); cy <= Math.min(gh - 1, Math.floor((r.y + r.h + f) / P)); cy++) { const y = cy * P; if (!(y > r.y - f && y < r.y + r.h + f)) continue; for (let cx = Math.max(0, Math.ceil((r.x - f) / P)); cx <= Math.min(gw - 1, Math.floor((r.x + r.w + f) / P)); cx++) { const x = cx * P; if (x > r.x - f && x < r.x + r.w + f) A[cy * gw + cx] = 1; } } };
+    caixas.forEach(c => { bloquear(b6, c, 6); bloquear(b2, c, 2); }); fixos.forEach(c => bloquear(bR, c, 3));
+    const segs = [], colocados = [], rotulos = [], rotas = new Map(), pontas = [], nosR = [...caixas.values()]; let sem = 0, semRot = 0;
+    /* densidade: marca a trilha usada e, mais fraco, as vizinhas, para as paralelas não virarem feixe */
+    const marca = (pts, sg = 1) => {
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+        if (ay === by) { const cy = Math.round(ay / P); for (let cx = Math.ceil(Math.min(ax, bx) / P); cx <= Math.floor(Math.max(ax, bx) / P); cx++) { const c = cy * gw + cx; oH[c] += sg; dH[c] += sg; for (const [o, v] of [[1, .7], [2, .35]]) { if (cy - o >= 0) dH[c - o * gw] += sg * v; if (cy + o < gh) dH[c + o * gw] += sg * v; } } }
+        else { const cx = Math.round(ax / P); for (let cy = Math.ceil(Math.min(ay, by) / P); cy <= Math.floor(Math.max(ay, by) / P); cy++) { const c = cy * gw + cx; oV[c] += sg; dV[c] += sg; for (const [o, v] of [[1, .7], [2, .35]]) { if (cx - o >= 0) dV[c - o] += sg * v; if (cx + o < gw) dV[c + o] += sg * v; } } }
+      }
+    };
+    /* os dois lados de cada ligação */
+    const ES = n.ligs.map((l, i) => {
+      const a = L.pos.get(l.de), b = L.pos.get(l.para), e = { i, l };
+      if (l.de === l.para) return { ...e, t: 'laco' };
+      if (a.c !== b.c) { const rev = a.c > b.c; return { ...e, t: 'col', rev, o: rev ? l.para : l.de, d: rev ? l.de : l.para, lo: 'R', ld: 'L' }; }
+      const rev = a.y > b.y, o = rev ? l.para : l.de, d = rev ? l.de : l.para, po = L.pos.get(o), pd = L.pos.get(d);
+      return po.f === pd.f && pd.y - po.y <= ROW + 1 ? { ...e, t: 'viz', rev, o, d } : { ...e, t: 'mesma', rev, o, d, lo: 'R', ld: 'R' };
+    });
+    const temLaco = new Set(ES.filter(e => e.t === 'laco').map(e => e.l.de)), reg = new Map();
+    const add = (id, lado, ed, fim, outro) => { const k = id + '\u0000' + lado, c = caixas.get(outro); if (!reg.has(k)) reg.set(k, []); reg.get(k).push({ ed, fim, oy: c.y + c.h / 2, ox: c.x }); };
+    ES.forEach(ed => { if (ed.t === 'col' || ed.t === 'mesma') { add(ed.o, ed.lo, ed, 'o', ed.d); add(ed.d, ed.ld, ed, 'd', ed.o); } });
+    reg.forEach((arr, k) => {   // portas espalhadas pelo lado da caixa, na ordem do outro extremo, para as setas não se cruzarem logo na saída
+      const [id, lado] = k.split('\u0000'), c = caixas.get(id); let lo = Math.ceil((c.y + 8) / P) * P; const hi0 = Math.floor((c.y + c.h - 8) / P) * P;
+      if (lado === 'R' && temLaco.has(id)) lo = Math.min(Math.max(lo, Math.ceil((c.y + 26) / P) * P), hi0);
+      const hi = Math.max(hi0, lo), S = (hi - lo) / P + 1; arr.sort((p, q) => p.oy - q.oy || p.ox - q.ox);
+      arr.forEach((q, j) => { q.ed[q.fim === 'o' ? 'yo' : 'yd'] = lo + (arr.length === 1 ? Math.round((S - 1) / 2) : Math.round(j * (S - 1) / (arr.length - 1))) * P; });
+    });
+    const ponta = (x0, x1, y) => pontas.push({ x: Math.min(x0, x1) - 3, y: y - 8, w: Math.abs(x1 - x0) + 6, h: 16 });
+    ES.forEach(ed => {
+      if (ed.t !== 'col' && ed.t !== 'mesma') return;
+      [['o', ed.o, ed.lo, ed.yo], ['d', ed.d, ed.ld, ed.yd]].forEach(([f, id, lado, y]) => {
+        const c = caixas.get(id), px = lado === 'R' ? c.x + c.w : c.x, sx = lado === 'R' ? Math.ceil((px + STUB) / P) * P : Math.floor((px - STUB) / P) * P;
+        ed['p' + f] = [px, y]; ed['s' + f] = [sx, y]; ponta(px, sx, y); marca([[px, y], [sx, y]]);
+      });
+    });
+    /* A*: estados (célula, direção); sem retorno de 180°; curva e proximidade de outra seta custam; atravessar perpendicular custa pouco */
+    const gC = new Float32Array(N * 4), vis = new Int32Array(N * 4), pai = new Int32Array(N * 4); let carimbo = 0;
+    const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
+    function achar(sx, sy, sd, gx, gy, proib, bl, banida) {
+      carimbo++; const hf = [], hs = [];
+      const push = (f, s) => { let i = hf.length; hf.push(f); hs.push(s); while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; hf[i] = hf[p]; hs[i] = hs[p]; i = p; } hf[i] = f; hs[i] = s; };
+      const pop = () => { const f0 = hf[0], s0 = hs[0], f = hf.pop(), s = hs.pop(); if (hf.length) { let i = 0; const m = hf.length; for (;;) { let c = 2 * i + 1; if (c >= m) break; if (c + 1 < m && hf[c + 1] < hf[c]) c++; if (hf[c] >= f) break; hf[i] = hf[c]; hs[i] = hs[c]; i = c; } hf[i] = f; hs[i] = s; } return [f0, s0]; };
+      const s0 = (sy * gw + sx) * 4 + sd; gC[s0] = 0; vis[s0] = carimbo; pai[s0] = -1; push(Math.abs(gx - sx) + Math.abs(gy - sy), s0);
+      let n = 0;
+      while (hf.length && n++ < 400000) {
+        const [f, s] = pop(), cel = s >> 2, d = s & 3, cy = (cel / gw) | 0, cx = cel - cy * gw, g = gC[s];
+        if (f > g + Math.abs(gx - cx) + Math.abs(gy - cy) + 1e-3) continue;
+        if (cx === gx && cy === gy && d !== proib) { const o = []; let q = s; while (q !== -1) { const c = q >> 2; o.push([(c % gw) * P, ((c / gw) | 0) * P]); q = pai[q]; } return o.reverse(); }
+        for (let nd = 0; nd < 4; nd++) {
+          if (nd === ((d + 2) & 3)) continue; const nx = cx + DX[nd], ny = cy + DY[nd]; if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+          const c2 = ny * gw + nx; if (bl(c2) && !(nx === gx && ny === gy)) continue;
+          const pen = nd & 1 ? 10 * dV[c2] + 2.5 * oH[c2] : 10 * dH[c2] + 2.5 * oV[c2], ng = g + 1 + (nd !== d ? TURN : 0) + pen + (banida.has(c2) ? 8 : 0), ns = c2 * 4 + nd;
+          if (vis[ns] !== carimbo || ng < gC[ns]) { vis[ns] = carimbo; gC[ns] = ng; pai[ns] = s; push(ng + Math.abs(gx - nx) + Math.abs(gy - ny), ns); }
+        }
+      }
+      return null;
     }
-    const x1 = e.x + L.cw, y1 = e.y + he / 2, y2 = d.y + (rev ? ha : hb) / 2, bo = Math.min(48, L.gap[e.c] / 2);   // longe: arco pelo vão da direita
-    return { d: `M${x1} ${y1}C${x1 + bo * 1.4} ${y1} ${x1 + bo * 1.4} ${y2} ${x1} ${y2}`, rev, modo: 'vao', ax: x1 + L.gap[e.c] / 2, ay: (y1 + y2) / 2, ponta: [[x1, y1], [x1, y2]] };
+    const NIV = [c => b6[c] | bR[c], c => b2[c] | bR[c], c => b2[c]];
+    /* rótulos: candidatos ao longo de um trecho reto; vale o primeiro sem caixa, rótulo, ponta de seta nem outra seta por baixo */
+    const toca = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
+    const teste = (c, i, host) => {   // -1: não cabe; senão, quantas setas alheias passam por baixo
+      if (c.x < 2 || c.y < 2 || c.x + c.w > W - 2 || c.y + c.h > H - 2) return -1;
+      if (nosR.some(q => toca(c, q, 3)) || fixos.some(q => toca(c, q, 3)) || pontas.some(q => toca(c, q, 2)) || colocados.some(q => toca(c, q, 10))) return -1;
+      const q = { x: c.x - 2, y: c.y - 2, w: c.w + 4, h: c.h + 4 }; let k = 0;
+      for (const s of segs) if (cortaRet(s, q)) { if (s.k === i && s.j !== host) return -1; if (s.k !== i) k++; }
+      return k;
+    };
+    function escolha(ed, cands, w) {   // k: 0 limpo; >0 setas alheias por baixo; -1 não coube em lugar nenhum (posto à força)
+      const hh = 17; let melhor = null, nm = 1e9;
+      for (const c of cands) { const r = { x: c.x, y: c.y, w, h: hh }, k = teste(r, ed.i, c.host); if (k === 0) return { r, k }; if (k > 0 && k < nm) { nm = k; melhor = r; } }
+      if (melhor) return { r: melhor, k: nm };
+      const c = cands[0]; return { r: c ? { x: c.x, y: c.y, w, h: hh } : { x: 4, y: 4, w, h: hh }, k: -1 };
+    }
+    function poe(ed, r) { if (!ed.l.rotulo) return; const l = ed.l; colocados.push(r); bloquear(bR, r, 2); rotulos.push({ l, i: ed.i, r, t: cortar(l.rotulo, ROTMAX, FL) }); }
+    function rotulo(ed, pts, cands, w) { if (!ed.l.rotulo) return; const e = escolha(ed, cands, w); if (e.k !== 0) semRot++; poe(ed, e.r); }
+    const anda = (pts, w) => {   // candidatos: sobre o trecho reto (os mais perto do meio do traçado primeiro) e, depois, ao lado dele
+      let tot = 0; const ss = []; for (let i = 1; i < pts.length; i++) { const len = Math.abs(pts[i][0] - pts[i - 1][0]) + Math.abs(pts[i][1] - pts[i - 1][1]); ss.push({ a: pts[i - 1], b: pts[i], len, ini: tot, j: i - 1 }); tot += len; }
+      const o = [], hh = 17;
+      ss.forEach(s => {
+        const hor = s.a[1] === s.b[1], sg = hor ? Math.sign(s.b[0] - s.a[0]) : Math.sign(s.b[1] - s.a[1]), lo = (hor ? w / 2 : hh / 2) + 9;
+        if (s.len >= 2 * lo) for (let t = lo; t <= s.len - lo + 1e-6; t += 4) { const cx = hor ? s.a[0] + sg * t : s.a[0], cy = hor ? s.a[1] : s.a[1] + sg * t; o.push({ x: cx - w / 2, y: cy - hh / 2, host: s.j, sc: Math.abs(s.ini + t - tot / 2) }); }
+        if (s.len >= 24) for (let t = 10; t <= s.len - 10 + 1e-6; t += 4) {   // ao lado: à direita/esquerda de um trecho vertical, acima/abaixo de um horizontal
+          const px = hor ? s.a[0] + sg * t : s.a[0], py = hor ? s.a[1] : s.a[1] + sg * t, sc = 400 + Math.abs(s.ini + t - tot / 2);
+          if (hor) { o.push({ x: px - w / 2, y: py - 5 - hh, host: s.j, sc }, { x: px - w / 2, y: py + 5, host: s.j, sc }); } else { o.push({ x: px + 6, y: py - hh / 2, host: s.j, sc }, { x: px - 6 - w, y: py - hh / 2, host: s.j, sc }); }
+        }
+      });
+      return o.sort((a, b) => a.sc - b.sc);
+    };
+    const registra = (ed, pts) => { pts = limpa(pts); pts.forEach((p, j) => { if (!j) return; const a = pts[j - 1]; segs.push({ k: ed.i, j: j - 1, x1: a[0], y1: a[1], x2: p[0], y2: p[1] }); }); marca(pts); rotas.set(ed.i, { d: caminhoD(pts), rev: !!ed.rev, pts }); return pts; };
+    const desfaz = (ed, pts) => { for (let i = segs.length - 1; i >= 0; i--) if (segs[i].k === ed.i) segs.splice(i, 1); marca(pts, -1); rotas.delete(ed.i); };
+    const larg = ed => ed.l.rotulo ? Math.ceil(medir(cortar(ed.l.rotulo, ROTMAX, FL), FL)) + 12 : 0;
+    /* 1) laços; 2) vizinhas na vertical; 3) o resto, das curtas às longas */
+    const viz = {};
+    ES.filter(e => e.t === 'laco').forEach(ed => {
+      const c = caixas.get(ed.l.de), xr = c.x + c.w, w = larg(ed);
+      const pts = registra(ed, [[xr - 28, c.y], [xr - 28, c.y - 12], [xr + 14, c.y - 12], [xr + 14, c.y + 14], [xr, c.y + 14]]); ponta(xr, xr + 14, c.y + 14); bloquear(bR, { x: xr - 28, y: c.y - 12, w: 42, h: 26 }, 3);
+      rotulo(ed, pts, [[22, -9], [22, 11], [22, -29], [22, 31]].map(([dx, dy]) => ({ x: xr + dx, y: c.y + dy, host: -1 })), w);
+    });
+    ES.filter(e => e.t === 'viz').forEach(ed => {
+      const co = caixas.get(ed.o), cd = caixas.get(ed.d), k = ed.o + '\u0000' + ed.d, j = viz[k] = (viz[k] ?? -1) + 1, tot = ES.filter(e => e.t === 'viz' && e.o === ed.o && e.d === ed.d).length, x = Math.round(co.x + L.cw / 2 + (j - (tot - 1) / 2) * 14), w = larg(ed);
+      const pts = registra(ed, [[x, co.y + co.h], [x, cd.y]]); ponta(x, x, co.y + co.h + 4); ponta(x, x, cd.y - 4);
+      const my = (co.y + co.h + cd.y) / 2 - 8.5, c = []; for (let m = 0; m < 3; m++) { c.push({ x: x + 8 + m * (w + 6), y: my, host: -1 }); c.push({ x: x - 8 - w - m * (w + 6), y: my, host: -1 }); }
+      rotulo(ed, pts, c, w);
+    });
+    ES.filter(e => e.t === 'col' || e.t === 'mesma').sort((a, b) => (Math.abs(a.so[0] - a.sd[0]) + Math.abs(a.so[1] - a.sd[1])) - (Math.abs(b.so[0] - b.sd[0]) + Math.abs(b.so[1] - b.sd[1]))).forEach(ed => {
+      const sd = ed.lo === 'R' ? 0 : 2, proib = ed.ld === 'L' ? 2 : 0, g = ed.sd, s = ed.so, w = larg(ed), banida = new Set(); let melhor = null;
+      for (let at = 0; at < 5; at++) {   // a rota que não deixa o rótulo num trecho limpo é refeita, fugindo da trilha anterior
+        let ch = null; for (const bl of NIV) { ch = achar(s[0] / P, s[1] / P, sd, g[0] / P, g[1] / P, proib, bl, banida); if (ch) break; }
+        const falhou = !ch; if (!ch) { const mx = Math.round((s[0] + g[0]) / 2 / P) * P; ch = [s, [mx, s[1]], [mx, g[1]], g]; }
+        const pts = registra(ed, [ed.po, ...ch, ed.pd]), e = ed.l.rotulo ? escolha(ed, anda(pts, w), w) : { k: 0 }, nota = (falhou ? 1e6 : 0) + (e.k < 0 ? 1e4 : e.k);
+        if (!melhor || nota < melhor.nota) melhor = { pts, e, nota, falhou };
+        if (nota === 0 || at === 4) break;
+        desfaz(ed, pts); pts.forEach(([x, y], j) => { if (j) { const [ax, ay] = pts[j - 1]; for (let q = 0; q <= 1; q += P / (Math.abs(x - ax) + Math.abs(y - ay) || 1)) banida.add(Math.round((ay + (y - ay) * q) / P) * gw + Math.round((ax + (x - ax) * q) / P)); } });
+      }
+      if (rotas.has(ed.i) && segs.some(q => q.k === ed.i)) desfaz(ed, limpa(rotas.get(ed.i).pts));   // fica a melhor das tentativas
+      const pts = registra(ed, melhor.pts), e = ed.l.rotulo ? escolha(ed, anda(pts, w), w) : { k: 0 }; if (melhor.falhou) sem++; if (e.k !== 0) semRot++; poe(ed, e.r);
+    });
+    return { rotas, rotulos, sem, semRot };
   }
-
   /* ajusta o desenho à largura da moldura: reduz a escala até o piso legível; abaixo dele, a moldura rola para os lados e diz isso (a página nunca rola) */
   function ajustar(moldura, svg) {
     const nw = Number(svg.dataset.w), nh = Number(svg.dataset.h), dica = el('p', 'aq-rolar muted small', '\u2194 Role para os lados para ver o resto do desenho.'); dica.hidden = true;
@@ -130,7 +247,6 @@ const Arq = (() => {
   function desenhar(n, L, opts = {}) {
     const id = ++marcaN, nos = new Map(n.nos.map(x => [x.id, x])), h = i => altura(nos.get(i)), marcaNo = opts.marcaNo || (x => x.marca), marcaLig = opts.marcaLig || (l => l.marca);
     const caixas = new Map(n.nos.map(x => [x.id, { x: L.pos.get(x.id).x, y: L.pos.get(x.id).y, w: L.cw, h: altura(x) }]));
-    const geo = new Map(n.ligs.map(l => [l.k, geometria(l, L, h)]));
     /* molduras dos grupos: o retângulo dos nós que a vista mostra; o nome do grupo conta como obstáculo para os rótulos */
     const molduras = [], fixos = [];
     n.grupos.forEach(gr => {
@@ -138,40 +254,18 @@ const Arq = (() => {
       const x1 = Math.min(...mem.map(x => caixas.get(x.id).x)) - 12, y1 = Math.min(...mem.map(x => caixas.get(x.id).y)) - 32, x2 = Math.max(...mem.map(x => caixas.get(x.id).x + L.cw)) + 12, y2 = Math.max(...mem.map(x => caixas.get(x.id).y + caixas.get(x.id).h)) + 12;
       const nome = cortar(gr.nome, x2 - x1 - 24, FL); molduras.push({ id: gr.id, x1, y1, x2, y2, nome }); fixos.push({ x: x1 + 12, y: y1 + 2, w: Math.ceil(medir(nome, FL)) + 2, h: 17 });
     });
-    /* rótulos: no vão, ao lado do ponto da curva; se bater em outro rótulo ou caixa, desliza (cima/baixo no vão; para a direita na faixa) */
-    const pontas = []; geo.forEach(g => g.ponta.forEach(([px, py]) => pontas.push({ x: px - 8, y: py - 8, w: 16, h: 16 })));   // a ponta da seta (e o começo da linha) é obstáculo para qualquer rótulo
-    const rotulos = [], colocados = [], caixasL = [...caixas.values(), ...fixos, ...pontas]; let W = L.W;
-    for (const l of [...n.ligs].sort((x, y) => (geo.get(x.k).cand?.length ?? 99) - (geo.get(y.k).cand?.length ?? 99))) {   // as ligações curtas escolhem primeiro o único vão que têm
-      if (!l.rotulo) continue; const gm = geo.get(l.k), t = cortar(l.rotulo, ROTMAX, FL), w = Math.ceil(medir(t, FL)) + 12, hh = 17;
-      let r = null;
-      const livre = c => c.y >= 2 && c.y + c.h <= L.H - 2 && !colocados.some(q => bate(c, q, 3)) && !caixasL.some(q => bate(c, q, 3));
-      if (gm.cand) {   // 1º: na própria linha, no vão do meio do trecho (depois os vizinhos), deslocando só um pouco dentro do vão
-        const mid = (gm.cand.length - 1) / 2;
-        for (const c of [...gm.cand].sort((a, b) => Math.abs(gm.cand.indexOf(a) - mid) - Math.abs(gm.cand.indexOf(b) - mid) || gm.cand.indexOf(a) - gm.cand.indexOf(b))) {
-          const folga = Math.max(0, (L.gap[c.g] - w) / 2 - 12);
-          for (const dx of [0, -folga, folga]) { if (r) break; const q = { x: c.x + dx - w / 2, y: c.y - hh / 2, w, h: hh }; if (livre(q)) r = q; }
-          if (r) break;
-        }
-      }
-      for (let k = 0; k < 60 && !r; k++) {
-        const off = k === 0 ? 0 : (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 19;
-        const c = gm.modo === 'vao' ? { x: gm.ax - w / 2, y: gm.ay - hh / 2 + off, w, h: hh } : { x: gm.ax + (off ? Math.abs(off) / 19 * (w + 6) : 0), y: gm.ay - hh / 2, w, h: hh };
-        if (c.y < 2 || c.y + c.h > L.H - 2) continue;
-        if (!colocados.some(q => bate(c, q, 3)) && !caixasL.some(q => bate(c, q, 3))) r = c;
-      }
-      if (!r) r = gm.modo === 'vao' ? { x: gm.ax - w / 2, y: gm.ay - hh / 2, w, h: hh } : { x: gm.ax, y: gm.ay - hh / 2, w, h: hh };
-      colocados.push(r); rotulos.push({ l, r, t }); W = Math.max(W, r.x + r.w + M);
-    }
-    const svg = sv('svg', { width: W, height: L.H, viewBox: `0 0 ${W} ${L.H}`, role: 'img', 'aria-label': opts.rotulo || 'Diagrama', 'data-w': W, 'data-h': L.H }, 'aq-svg');
+    /* rotas ortogonais pelos corredores, sem cruzar caixa alheia nem rótulo; cada rótulo mora no próprio traçado */
+    const R = rotear(n, L, caixas, fixos), rotulos = R.rotulos; let W = L.W; rotulos.forEach(({ r }) => { W = Math.max(W, r.x + r.w + M); });
+    const svg = sv('svg', { width: W, height: L.H, viewBox: `0 0 ${W} ${L.H}`, role: 'img', 'aria-label': opts.rotulo || 'Diagrama', 'data-w': W, 'data-h': L.H, 'data-sem': R.sem, 'data-semrot': R.semRot }, 'aq-svg');
     const defs = sv('defs'); [['n', 'aq-sm'], ['p', 'aq-sm p'], ['a', 'aq-sm a'], ['s', 'aq-sm s']].forEach(([k, c]) => {
       const m = sv('marker', { id: `aqm${id}${k}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }); m.append(sv('path', { d: 'M0 0L10 5L0 10z' }, c)); defs.append(m);
     }); svg.append(defs);
     molduras.forEach(m => { const gg = sv('g', { 'data-g': m.id }, 'aq-gr'); gg.append(sv('rect', { x: m.x1, y: m.y1, width: m.x2 - m.x1, height: m.y2 - m.y1, rx: 12 }, 'aq-grb'), sv('text', { x: m.x1 + 12, y: m.y1 + 15 }, 'aq-grt', m.nome)); svg.append(gg); });
-    for (const l of n.ligs) {
-      const gm = geo.get(l.k), m = marcaLig(l), k = m === 'problema' ? 'p' : m === 'nova' || m === 'novo' ? 'a' : m === 'sai' ? 's' : 'n';
-      const p = sv('path', { d: gm.d, [gm.rev ? 'marker-start' : 'marker-end']: `url(#aqm${id}${k})` }, 'aq-e ' + (k === 'n' ? '' : k) + (gm.rev ? ' rev' : ''));
+    n.ligs.forEach((l, i) => {
+      const gm = R.rotas.get(i), m = marcaLig(l), k = m === 'problema' ? 'p' : m === 'nova' || m === 'novo' ? 'a' : m === 'sai' ? 's' : 'n';
+      const p = sv('path', { d: gm.d, 'data-i': i, 'data-de': l.de, 'data-para': l.para, [gm.rev ? 'marker-start' : 'marker-end']: `url(#aqm${id}${k})` }, 'aq-e ' + (k === 'n' ? '' : k) + (gm.rev ? ' rev' : '') + (l.de === l.para ? ' laco' : ''));
       const ti = sv('title', {}, '', `${nos.get(l.de).titulo} → ${nos.get(l.para).titulo}${l.rotulo ? ': ' + l.rotulo : ''}`); p.append(ti); svg.append(p);
-    }
+    });
     for (const x of n.nos) {
       const c = caixas.get(x.id), m = marcaNo(x), gg = sv('g', { 'data-id': x.id, 'data-g': x.grupo }, 'aq-n' + (x.nivel ? ' ' + x.nivel : '') + (m ? ' ' + m : '')), disp = L.cw - 24 - (x.achado ? 26 : 0), CW = L.cw;
       const tt = sv('title', {}, '', [x.titulo, x.sub, x.nivel && (x.nivel === 'critico' ? 'crítico' : 'atenção'), x.achado && 'achado ' + x.achado, m === 'novo' ? 'novo' : m === 'sai' ? 'sai' : m === 'muda' ? 'muda' : ''].filter(Boolean).join(' · '));
@@ -180,7 +274,7 @@ const Arq = (() => {
       if (x.achado) { gg.append(sv('circle', { cx: c.x + CW - 16, cy: c.y + 16, r: 10 }, 'aq-ach'), sv('text', { x: c.x + CW - 16, y: c.y + 20, 'text-anchor': 'middle' }, 'aq-acht', String(x.achado))); }
       svg.append(gg);
     }
-    rotulos.forEach(({ l, r, t }) => { const gg = sv('g', {}, 'aq-l'); gg.append(sv('rect', { x: r.x, y: r.y, width: r.w, height: r.h, rx: 4 }, 'aq-lb'), sv('text', { x: r.x + r.w / 2, y: r.y + 12.5, 'text-anchor': 'middle' }, 'aq-lt', t)); if (t !== l.rotulo) gg.prepend(sv('title', {}, '', l.rotulo)); svg.append(gg); });
+    rotulos.forEach(({ l, i, r, t }) => { const gg = sv('g', { 'data-i': i }, 'aq-l'); gg.append(sv('rect', { x: r.x, y: r.y, width: r.w, height: r.h, rx: 4 }, 'aq-lb'), sv('text', { x: r.x + r.w / 2, y: r.y + 12.5, 'text-anchor': 'middle' }, 'aq-lt', t)); if (t !== l.rotulo) gg.prepend(sv('title', {}, '', l.rotulo)); svg.append(gg); });
     return svg;
   }
 
@@ -198,16 +292,37 @@ const Arq = (() => {
     if (n.ign) b.append(el('p', 'muted small', `${n.ign} ${n.ign === 1 ? 'item incompleto não foi desenhado' : 'itens incompletos não foram desenhados'}.`));
     return d;
   }
+  /* o que ficou de fora ou saiu torto do desenho nunca some calado: a página diz quantas */
+  function avisoDe(n, sg) {
+    const sem = Number(sg.dataset.sem) || 0, f = [];
+    if (n.ign) f.push(`${n.ign} ${n.ign === 1 ? 'item incompleto ou repetido não foi desenhado' : 'itens incompletos ou repetidos não foram desenhados'}.`);
+    if (sem) f.push(`${sem} ${sem === 1 ? 'ligação não achou caminho livre e atravessa uma caixa' : 'ligações não acharam caminho livre e atravessam caixas'}.`);
+    if (!f.length) return null; const a = el('p', 'aq-avd muted small', f.join(' ') + ' Todas estão em "Ler como texto".'); a.setAttribute('role', 'status'); return a;
+  }
+  /* árvore em texto: as linhas finais "Nota: ..." (o comando que grava o mapa não aceita nota em árvore) saem do texto monoespaçado e viram cartões da seção Notas */
+  function separarNotas(t) {
+    const l = t.split('\n'), notas = [];
+    while (l.length && (!l.at(-1).trim() || /^\s*Nota:/.test(l.at(-1)))) { const x = l.pop().trim(); if (x) notas.unshift(x.replace(/^Nota:\s*/, '')); }
+    return { arvore: l.join('\n'), notas: notas.map(x => { const m = /^(.{3,80}?)\.\s+(\S.*)$/s.exec(x); return m ? { titulo: m[1], texto: m[2] } : { titulo: 'Nota', texto: x }; }) };
+  }
+  /* aviso de rolagem para texto monoespaçado largo (no celular a barra some): só aparece se a coluna da direita fica escondida */
+  function dicaRolar(p) {
+    const dica = el('p', 'aq-rolar muted small', '\u2194 Role para os lados para ler a coluna da direita.'); dica.hidden = true;
+    const f = () => { dica.hidden = !(p.clientWidth && p.scrollWidth > p.clientWidth + 1); };
+    if (typeof ResizeObserver === 'function') new ResizeObserver(f).observe(p); requestAnimationFrame(f); return dica;
+  }
   /* diagrama de caixas, de árvore ou de sequência (a sequência, por ora, só em palavras) */
   function diagrama(raw, rotulo, chave, extra = {}) {
     const d = obj(raw), cx = el('div', 'aq-dgw');
-    if (d.forma === 'arvore') { const p = el('pre', 'aq-code', txt(d.texto, 6000)); p.tabIndex = 0; p.setAttribute('aria-label', rotulo); cx.append(p); return cx; }
+    if (d.forma === 'arvore') {
+      const { arvore, notas } = separarNotas(txt(d.texto, 6000)), p = el('pre', 'aq-code', arvore); p.tabIndex = 0; p.setAttribute('aria-label', rotulo); cx.append(p, dicaRolar(p)); cx._notas = notas; return cx;
+    }
     if (d.forma === 'sequencia') return sequencia(d, rotulo, cx);
     if (d.forma !== 'caixas') { cx.append(el('p', 'muted small', 'Este desenho tem uma forma que a página não conhece.')); return cx; }
     const n = norm(d); if (!n.nos.length) { cx.append(el('p', 'muted small', 'O desenho está vazio.')); return cx; }
     const L = leiaute([n]), w = el('div', 'aq-dg'); w.tabIndex = 0; w.setAttribute('role', 'group'); w.setAttribute('aria-label', rotulo + ' (role para os lados se for largo)');
     const sg = desenhar(n, L, { rotulo }); w.append(sg);
-    cx.append(legenda(n), w, ajustar(w, sg), comoTexto(n, {}, chave)); return cx;
+    cx.append(legenda(n), w, ajustar(w, sg)); const av = avisoDe(n, sg); if (av) cx.append(av); cx.append(comoTexto(n, {}, chave)); return cx;
   }
   function legenda(n, par) {
     const t = [], tem = f => n.nos.some(f);
@@ -329,7 +444,7 @@ const Arq = (() => {
       case 'tabela': { const cols = lista(b.colunas, 8).map(c => ({ t: txt(c, 60) })); if (cols.length) f.append(tabela(cols, lista(b.linhas, 30).map(l => cols.map((_, k) => txt(lista(l, 8)[k], 300))))); break; }
       case 'numero': { const c = el('div', 'aq-num'); c.append(el('div', 'aq-nv-g', txt(b.valor, 20)), el('div', 'aq-nn', txt(b.nome, 80)), el('div', 'muted small', txt(b.sub, 200))); f.append(c); break; }
       case 'codigo': { f.append(codigo(txt(b.arquivo, 200) + (b.linha ? ':' + txt(b.linha, 8) : ''), txt(b.trecho, 4000))); break; }
-      case 'arvore': { const p = el('pre', 'aq-code', txt(b.texto, 6000)); p.tabIndex = 0; f.append(p); break; }
+      case 'arvore': { const p = el('pre', 'aq-code', txt(b.texto, 6000)); p.tabIndex = 0; f.append(p, dicaRolar(p)); break; }
       case 'antes_depois': f.append(antesDepois([b])); break;
       case 'passos': f.append(passos(lista(b.itens || b.passos, 12))); break;
       case 'aviso': { const k = { premissa: 'Premissa', nao_verificado: 'Não verificado', estimativa: 'Estimativa' }[b.classe] || 'Aviso', a = el('div', 'aq-avs'); a.append(el('span', 'aq-pre', k), el('span', '', txt(b.texto, 1000))); f.append(a); break; }
@@ -434,7 +549,7 @@ const Arq = (() => {
     const wr = el('div', 'aq-dgw'); w.append(wr);
     [['hoje', x.a, x.oHoje, 'Como está'], ['proposto', x.b, x.oProp, 'Como fica']].forEach(([k, n, o, t]) => {
       const blk = el('div', 'aq-vista'); blk.dataset.vista = k; blk.append(legenda(n, true)); const dg = el('div', 'aq-dg'); dg.tabIndex = 0; dg.setAttribute('role', 'group'); dg.setAttribute('aria-label', `${t} (role para os lados se for largo)`);
-      if (n.nos.length) { const sg = desenhar(n, x.L, { ...o, rotulo: `Mapa: ${t}` }); dg.append(sg); blk.append(dg, ajustar(dg, sg), comoTexto(n, o, `${key}-${k}`)); } else blk.append(el('p', 'muted small', 'Nada neste lado.'));
+      if (n.nos.length) { const sg = desenhar(n, x.L, { ...o, rotulo: `Mapa: ${t}` }); dg.append(sg); blk.append(dg, ajustar(dg, sg)); const av = avisoDe(n, sg); if (av) blk.append(av); blk.append(comoTexto(n, o, `${key}-${k}`)); } else blk.append(el('p', 'muted small', 'Nada neste lado.'));
       wr.append(blk); pa[k] = blk;
     });
     function ver() { bs.forEach(([k, b]) => b.setAttribute('aria-pressed', S.vista === k)); Object.entries(pa).forEach(([k, b]) => { b.hidden = S.vista !== k; }); }
@@ -525,8 +640,8 @@ const Arq = (() => {
     if (!feito) { const v = el('div', 'aq-vz'); v.append(el('p', '', 'Ainda não feito.'), el('p', 'muted small', 'Peça e o Fauré faz na próxima análise.'), pedirBtn('Pedir este mapa', `Fazer o mapa ${nome.toLowerCase()} do ${nomeRepo(repo)}`, `arquitetura:mapa-${repo}-${S.mapa}`, 'btn go')); mb.append(v); }
     else if (novoDemais(d)) mb.append(avisoNovo());
     else {
-      mb.append(diagrama(d.c.diagrama, `Mapa ${nome} do ${nomeRepo(repo)}`, `mapa-${repo}-${S.mapa}`));
-      const ns = lista(d.c.notas, 12).map(obj); if (ns.length) { const u = el('div', 'aq-notas'); u.append(el('b', 'aq-h3', 'Notas')); ns.forEach(n => u.append(cartao(el('b', '', txt(n.titulo, 120) || txt(n.alvo, 60)), el('p', 'small', txt(n.texto, 800))))); mb.append(u); }
+      const dg = diagrama(d.c.diagrama, `Mapa ${nome} do ${nomeRepo(repo)}`, `mapa-${repo}-${S.mapa}`); mb.append(dg);
+      const ns = [...lista(d.c.notas, 12).map(obj), ...(dg._notas || [])]; if (ns.length) { const u = el('div', 'aq-notas'); u.append(el('b', 'aq-h3', 'Notas')); ns.forEach(n => u.append(cartao(el('b', '', txt(n.titulo, 120) || txt(n.alvo, 60)), el('p', 'small', txt(n.texto, 800))))); mb.append(u); }
     }
     box.append(mb); md.replaceChildren(box); if (novo) { box.scrollTop = 0; fe.focus(); }
   }
@@ -577,6 +692,6 @@ const Arq = (() => {
     },
     endereco: () => '#arquitetura' + (S.aba === 'melhorar' && S.prop ? '/prop-' + S.prop : ''),
     /* só para teste de laboratório: o mesmo cálculo da tela, sem DOM */
-    _leiaute: leiaute, _norm: norm, _par: par,
+    _leiaute: leiaute, _norm: norm, _par: par, _desenhar: desenhar,
   };
 })();
