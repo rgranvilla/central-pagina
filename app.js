@@ -1142,7 +1142,7 @@ async function ler(forcar) {
   lendo = true; Fonte.tentando = true; const aviso = setTimeout(() => { if (lendo && D) { lendoVisivel = true; pintarEstado(); } }, 600);
   if (forcar || Fonte.falhas) pintarEstado();
   try {
-    if (forcar || !D || (!Dados.servidor.ativo() && await Dados.versao() !== D.versao)) {   // ligado o servidor, os eventos trazem o que muda: sem consulta ao GitHub
+    if (forcar || !D) {   // os eventos do servidor trazem o que muda
       const primeira = !D; D = await Dados.tudo(); Dados.limpar(D);
       if (primeira) { mostrar(true); montar(); if (D.completo === false) abrirAoCompletar = true; else open = primeiroQueEspera(); draw(); } else redesenhar();   // carga do servidor ainda chegando: o cartão a abrir só se escolhe com tudo na mão
     } else if (!document.activeElement?.matches('input,textarea,select')) redesenhar();
@@ -1155,14 +1155,8 @@ async function ler(forcar) {
       const recusa = e.status === 401 ? 'chave' : e.status === 403 && e.erro === 'origem' ? 'origem' : '';   // só o 401 é chave; o 403 `origem` é o endereço da página
       Fonte.falhas++; Fonte.proxima = Date.now() + esperaDepoisDeFalha(Fonte.falhas); Fonte.parada = !!recusa;   // recusado: não insiste até a chave ou o endereço mudar
       if (!D) foraDoAr(recusa); else if (recusa === 'chave') estado('O servidor não aceitou a chave. Confira em Servidor da Central.', true); else if (recusa) estado('O servidor não aceita o endereço desta página.', true);
-    } else if (e.status === 401 || (!D && [403, 404].includes(e.status) && !e.limite)) {
-      localStorage.removeItem(Dados.CHAVE); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0 }); mostrar(false); entVista('reserva');
-      resMsg(...(e.status === 401 ? ['A chave não vale ou venceu.', 'Cole outra.'] : ['Essa chave não abre o repositório.', 'Confira o acesso a Contents, com leitura e escrita.']));
-      estado(e.status === 401 ? 'A chave não vale ou venceu. Cole outra.' : 'Essa chave não abre o repositório. Confira o acesso a Contents, com leitura e escrita.', true);
-    } else if (e.limite) {   // o GitHub mandou parar: nada de insistir antes da hora (ou, sem hora, de 10 em 10 min)
-      Fonte.falhas++; Fonte.limite = { volta: e.volta || null };
-      Fonte.proxima = e.volta ? Math.max(e.volta + 2000, Date.now() + 5000) : Date.now() + LIMITE_SEM_HORA;
-      if (!D) estado('Lendo a Central…');
+    } else if (e.status === 401 && !Dados.temAcesso()) {   // sem a chave do servidor: só a entrada
+      D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0 }); mostrar(false);
     } else if (e.status || !navigator.onLine || /fetch|network|load failed|rede|abort|timed?\s?out/i.test(`${e.name} ${e.message}`)) {
       Fonte.falhas++; Fonte.proxima = Date.now() + esperaDepoisDeFalha(Fonte.falhas);
       if (!D) estado('Lendo a Central…');
@@ -1203,7 +1197,7 @@ Dados.servidor.aoConexao(c => {
 });
 function situacaoServidor() {
   const S = Dados.servidor, on = S.ativo();
-  $('srv-sit').textContent = on ? `Ligado desde ${hh(Date.parse(S.desde()) || Date.now())}` : 'Desligado: a página lê do GitHub';
+  $('srv-sit').textContent = on ? `Ligado desde ${hh(Date.parse(S.desde()) || Date.now())}` : 'Desligado';
   $('srv-sit').title = on ? S.endereco() : '';
   $('srv-desligar').hidden = !on; $('srv-chave').placeholder = on ? 'Guardada neste aparelho' : '';
   $('srv-ms').textContent = on && S.testeMs() ? `respondeu em ${S.testeMs()} ms` : ''; pintarCfg();
@@ -1257,8 +1251,7 @@ $('servidor').onsubmit = async e => {
 };
 $('srv-desligar').onclick = () => {
   Dados.servidor.esquecer(); $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor();
-  if (!Dados.temAcesso()) { D = null; fecharCfg(false); mostrar(false); entMsg('info', '', 'Servidor desligado neste aparelho. Informe a chave da Central para voltar.'); estado('Servidor desligado. Informe a chave da Central para continuar.'); return; }   // sem chave do GitHub não há de onde ler: pede a chave
-  pintarEstado(); ler(true); dizer('Servidor desligado. A página volta a usar só o GitHub.');
+  D = null; fecharCfg(false); mostrar(false); entMsg('info', '', 'Servidor desligado neste aparelho. Informe a chave da Central para voltar.'); estado('Servidor desligado. Informe a chave da Central para continuar.');   // sem a chave do servidor não há de onde ler: pede a chave
 };
 /* resposta que ficou na fila: antes de gravar, confere se outra sessão mexeu no cartão enquanto ela esperava */
 const assinatura = (j, id) => { const e = (D?.estado[j] || []).find(([x]) => x === id)?.[1]; return e ? `${e.s}|${(e.l || []).length}|${e.q || ''}` : ''; };
@@ -1270,18 +1263,19 @@ Dados.aoConferir(i => {
   return { em: isNaN(t) ? Date.now() : t, por: ult0?.[2] || '' };
 });
 Dados.aoMudar(() => { redesenhar(); pintarEstado(); ler(true); });
-/* ---------- a porta: entrar com a chave da Central; a reserva do GitHub é a exceção (só leitura) ---------- */
+/* ---------- a porta: entrar com a chave da Central (sem ela a página não lê nem grava nada) ---------- */
 const PADRAO = 'https://central.devtrails.com.br', ESPERA_TESTE = 20000;
-const ent = { vista: 'chave', fase: 'vazio', alterar: false, end: '', ocupado: false, timer: 0 };   // fase: vazio | testando | recusada | fora | aviso
+const ent = { fase: 'vazio', alterar: false, end: '', ocupado: false, timer: 0 };   // fase: vazio | testando | recusada | fora | aviso
 const semEsquema = u => u.replace(/^https:\/\//, ''), padraoEnd = () => Dados.servidor.mesmaOrigem() || PADRAO;
 const hostDe = u => { try { return new URL(u).host; } catch { return u; } };
 /* o cérebro do cabeçalho é um só: na entrada ele vem para o cartão (pequeno) e volta ao cabeçalho quando a pessoa entra */
 function cerebro(naPorta) { const b = $('brain'); if (naPorta) $('ent-cer').append(b); else document.querySelector('.brand').prepend(b); }
 function porta(on) { cerebro(on); $('porta').hidden = !on; document.body.classList.toggle('entrando', on); if (!on) clearTimeout(ent.timer); }
 function entReset() {
-  clearTimeout(ent.timer); Object.assign(ent, { vista: 'chave', fase: 'vazio', alterar: false, ocupado: false, end: Dados.servidor.endereco() || padraoEnd() });
-  $('ent-chave').value = ''; $('chave').value = ''; ['ent-chave', 'chave'].forEach(i => { $(i).type = 'password'; }); ['ent-ver', 'res-ver'].forEach(i => { $(i).textContent = 'Mostrar'; $(i).setAttribute('aria-pressed', 'false'); });
-  entMsg('', ''); resMsg(); pintarPorta();
+  clearTimeout(ent.timer); Object.assign(ent, { fase: 'vazio', alterar: false, ocupado: false, end: Dados.servidor.endereco() || padraoEnd() });
+  $('ent-chave').value = ''; $('ent-chave').type = 'password'; $('ent-ver').textContent = 'Mostrar'; $('ent-ver').setAttribute('aria-pressed', 'false');
+  if (localStorage.getItem(Dados.CHAVE)) entMsg('info', 'Este aparelho precisa da chave do servidor.', 'A chave antiga do GitHub não dá mais acesso.'); else entMsg('', '');   // o defeito de 23/12: só a chave antiga guardada
+  pintarPorta();
 }
 /* o aviso sai sempre num elemento novo: o leitor de tela anuncia o que aparece, não o que muda de texto */
 function aviso(id, tipo, forte, resto) {
@@ -1289,32 +1283,24 @@ function aviso(id, tipo, forte, resto) {
   if (forte) n.append(el('b', '', forte), ' '); n.append(resto || ''); n.setAttribute('role', tipo === 'err' ? 'alert' : 'status'); $(id).replaceWith(n);
 }
 function entMsg(tipo, forte, resto) { aviso('ent-msg', tipo, forte, resto); $('ent-dica').hidden = !!(forte || resto); }
-function resMsg(forte, resto) { aviso('res-msg', 'err', forte, resto); }
 function pintarPorta() {
-  const chave = ent.vista === 'chave', testando = ent.fase === 'testando', fora = ent.fase === 'fora', bt = $('ent-ir');
-  $('entrada').hidden = !chave; $('entrar').hidden = chave; $('ent-sub').textContent = chave ? 'Entre para ver a sua mesa' : 'Reserva do GitHub';
-  const cer = $('brain'), cinza = chave && fora; if (cer.classList.contains('cinza') !== cinza) { cer.classList.toggle('cinza', cinza); cer.dispatchEvent(new Event('tema')); }
+  const testando = ent.fase === 'testando', fora = ent.fase === 'fora', bt = $('ent-ir');
+  const cer = $('brain'), cinza = fora; if (cer.classList.contains('cinza') !== cinza) { cer.classList.toggle('cinza', cinza); cer.dispatchEvent(new Event('tema')); }
   const f = $('ent-chave').parentNode; f.classList.toggle('err', ent.fase === 'recusada'); f.classList.toggle('off', testando); $('ent-chave').readOnly = testando; $('ent-ver').disabled = testando;
   bt.classList.toggle('espera', testando); bt.setAttribute('aria-disabled', testando); bt.replaceChildren(...(testando ? [el('span', 'ent-spin'), 'Conferindo a chave…'] : [fora ? 'Tentar agora' : 'Entrar']));
   $('ent-end-grp').hidden = !ent.alterar; $('ent-srv').hidden = ent.alterar;
   $('ent-host').textContent = hostDe(ent.end); $('ent-dot').classList.toggle('warn', fora); $('ent-alterar').setAttribute('aria-expanded', ent.alterar);
-  const alt = $('ent-alt'), r = $('ent-reserva'); alt.classList.toggle('hi', fora); r.setAttribute('aria-disabled', testando);
-  const dica = $('ent-alt-dica'); dica.hidden = !(ent.fase === 'vazio' || fora); dica.textContent = fora ? 'Mostra a cópia guardada enquanto o servidor não volta.' : 'Para quando o servidor estiver fora do ar.';
-}
-function entVista(v) {
-  clearTimeout(ent.timer); ent.vista = v; pintarPorta();
-  if (v === 'reserva') $('chave').focus({ preventScroll: true }); else { $('ent-chave').focus({ preventScroll: true }); if (ent.fase === 'fora') agendarTeste(); }
 }
 const agendarTeste = () => { clearTimeout(ent.timer); ent.timer = setTimeout(() => conferir(true), ESPERA_TESTE); };
 const enderecoDigitado = () => { const v = $('ent-end').value.trim(); return v && !/^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? 'https://' + v : v; };
 async function conferir(auto) {
-  if (ent.ocupado || ent.vista !== 'chave' || $('porta').hidden) return;
+  if (ent.ocupado || $('porta').hidden) return;
   clearTimeout(ent.timer);
   const S = Dados.servidor, chave = $('ent-chave').value.trim(); if (ent.alterar) ent.end = enderecoDigitado();
   if (!chave) { ent.fase = 'recusada'; entMsg('err', 'Falta a chave.', 'Cole a chave da Central no campo.'); pintarPorta(); $('ent-chave').focus(); return; }
   ent.ocupado = true; if (!auto) { ent.fase = 'testando'; entMsg('', ''); pintarPorta(); }
   const erro = await S.testar(ent.end, chave), st = S.testeStatus();
-  ent.ocupado = false; if ($('porta').hidden || ent.vista !== 'chave') return;
+  ent.ocupado = false; if ($('porta').hidden) return;
   if (!erro) {
     if (!S.configurar(ent.end, chave)) { ent.fase = 'aviso'; entMsg('err', 'Não consegui guardar a chave.', 'Tente de novo.'); pintarPorta(); return; }
     $('ent-chave').value = ''; ent.fase = 'vazio'; iniciar(true); return;   // a chave segue só para o `Srv`, que a guarda
@@ -1329,16 +1315,9 @@ async function conferir(auto) {
 }
 $('entrada').onsubmit = e => { e.preventDefault(); conferir(false); };
 const verSenha = (campo, botao) => { const c = $(campo), v = c.type === 'password'; c.type = v ? 'text' : 'password'; $(botao).textContent = v ? 'Ocultar' : 'Mostrar'; $(botao).setAttribute('aria-pressed', v); };
-$('ent-ver').onclick = () => verSenha('ent-chave', 'ent-ver'); $('res-ver').onclick = () => verSenha('chave', 'res-ver');
+$('ent-ver').onclick = () => verSenha('ent-chave', 'ent-ver');
 $('ent-alterar').onclick = () => { ent.alterar = true; $('ent-end').value = semEsquema(ent.end); pintarPorta(); $('ent-end').focus(); };
 $('ent-padrao').onclick = () => { $('ent-end').value = semEsquema(padraoEnd()); $('ent-end').focus(); };
-$('ent-reserva').onclick = () => { if (!ent.ocupado) entVista('reserva'); };
-$('res-voltar').onclick = () => { resMsg(); entVista('chave'); };
-$('entrar').onsubmit = e => {
-  e.preventDefault(); const v = $('chave').value.trim();
-  if (!v) { resMsg('Falta a chave.', 'Cole a chave de acesso do GitHub.'); $('chave').focus(); return; }
-  localStorage.setItem(Dados.CHAVE, v); $('chave').value = ''; iniciar();
-};
 $('sair').onclick = () => { $('sair-conf').hidden = false; $('sair-sim').focus({ preventScroll: true }); $('sair-conf').scrollIntoView({ block: 'end' }); };   // a confirmação aparece inteira, com os dois botões
 $('sair-nao').onclick = () => { $('sair-conf').hidden = true; $('sair').focus(); };
 $('sair-sim').onclick = async () => {
