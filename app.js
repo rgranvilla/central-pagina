@@ -305,8 +305,8 @@ function consumo() {
 function indicadores() {
   const by = k => V().filter(p => p.s === k), w = by('wait'), r = by('run'), q = fila(by('queue')), st = r.filter(p => p.m >= DIA).length, u = painel('consumo'), z = u && u.dias.at(-1);
   const sub = { wait: w.length ? 'Mais antigo: ' + ha(Math.max(...w.map(p => p.m))) : 'Tudo respondido', run: st ? st + (st > 1 ? ' parados' : ' parado') : r.length ? 'Tudo andando' : 'Nada em curso', queue: q.length ? 'Próximo: ' + q[0].t : 'Fila vazia', done: by('done').length ? 'Último: ' + ha(Math.min(...by('done').map(p => p.m))) : 'Nenhum ainda' };
-  const mk = (k, t, s, n, x, f) => { const b = btn('tile ' + k, '', f), l = el('span'); l.append(el('span', 'long', t), el('span', 'short', s)); b.setAttribute('aria-label', `${t}: ${n}. ${x}`); b.title = `${t}: ${n}. ${x}`; const sm = el('small', k === 'run' && st ? 'warn' : '', x); sm.title = x; b.append(l, el('strong', '', n), sm); return b; };
-  const c = mk('use', 'Consumo do dia', 'Tokens', z ? mi(T(z)) : '–', u ? 'Ver como reduzir' : 'Sem medição', () => { const vindo = deskV === 'pesq'; naMesa(); useOpen = vindo || !useOpen; consumo(); indicadores(); $('tiles').lastChild.focus(); }); c.setAttribute('aria-expanded', useOpen);
+  const mk = (k, t, s, n, x, f, aviso) => { const b = btn('tile ' + k, '', f), l = el('span'); l.append(el('span', 'long', t), el('span', 'short', s)); b.setAttribute('aria-label', `${t}: ${n}. ${x}`); b.title = `${t}: ${n}. ${x}`; const sm = el('small', (k === 'run' && st) || aviso ? 'warn' : '', x); sm.title = x; b.append(l, el('strong', '', n), sm); return b; };
+  const c = mk('use', 'Consumo do dia', 'Tokens', z ? mi(T(z)) : '–', u ? (u.em && min(u.em) > 120 ? `Medição parada ${ha(min(u.em))}` : 'Ver como reduzir') : 'Sem medição', () => { const vindo = deskV === 'pesq'; naMesa(); useOpen = vindo || !useOpen; consumo(); indicadores(); $('tiles').lastChild.focus(); }, !!(u && u.em && min(u.em) > 120)); c.setAttribute('aria-expanded', useOpen);
   $('tiles').replaceChildren(...G.map(([k, t, s]) => { const b = mk(k, t, s, by(k).length, sub[k], () => { naMesa(); const e = $('s-' + k); if (e) ir(e); }); if (k === 'wait' && !w.length) b.classList.add('zero'); return b; }), c);   // zero esperando: cartão neutro, o âmbar só volta quando há algo
 }
 
@@ -371,6 +371,7 @@ function deskVista() {
   document.body.classList.toggle('pesq-desk', on || (onA && larga.matches)); document.body.classList.toggle('arq-desk', onA); v.hidden = !on; $('v-arq').hidden = !onA;   // pesq-desk também vale para a Arquitetura: é "tela própria, sem a Mesa"
   menuLugar(on ? 'pq-menu' : onA && larga.matches ? 'aq-menu' : null); pintarMenu();
   if (onA) Arq.pintar($('aq-corpo')); else Arq.sair();
+  barra();   // dentro da Arquitetura nenhum item da barra de baixo fica marcado
   if (!on) return;
   document.querySelectorAll('.pq2-f').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === pqFiltro));
   const itens = pesqItens(), grupos = pesqGrupos(itens.filter(pqVisivel)), flat = grupos.flatMap(g => g.l), c = $('pq-grupos');
@@ -818,7 +819,7 @@ const Voz = (() => {
       else if ((D.audio?.[x.j] || []).includes(n)) { if (on) { fila.push({ ...x, voz: null }); emFila.add(n); } else prontos.push(n); pendentes.delete(n); }   // ouvido só quando for tocar
       else if (!on || agora - x.desde > ESPERA) { prontos.push(n); pendentes.delete(n); }
     }
-    ouvir(prontos); tocar();
+    ouvir(prontos); tocar(); mudou();   // a fala nova entrou na fila e tocar() pode voltar cedo: a faixa se repinta assim mesmo
   }
   function botao() {
     const b = $('voz'); b.hidden = false; $('voz-bloco').hidden = false;
@@ -976,19 +977,23 @@ const corSessao = d => `var(--f${SESSOES.indexOf(d) % 5 + 1 || 3})`;
 const ESTS = { trab: ['Trabalhando', 'var(--ok)'], esp: ['Esperando você', 'var(--bad)'], par: ['Sem pedido', 'var(--field)'] };
 function sessaoDados(d) {
   const l = PS().filter(p => (p.de || '') === d), tp = p => p.l[0]?.[0] || p.criado, novo = (a, b) => a < b ? 1 : -1;
-  const wait = l.filter(p => p.s === 'wait').sort((a, b) => a.m - b.m), run = l.filter(p => p.s === 'run').sort((a, b) => a.m - b.m), done = l.filter(p => p.s === 'done');
+  const wait = l.filter(p => p.s === 'wait').sort((a, b) => b.m - a.m), run = l.filter(p => p.s === 'run').sort((a, b) => (a.m >= DIA) - (b.m >= DIA) || a.m - b.m), done = l.filter(p => p.s === 'done');
   const js = J.filter(j => cur === 'all' || j.id === cur).map(j => j.id);
   const sinais = [...l.map(tp), ...js.flatMap(j => [...(D.conversa?.[j] || []).filter(([, m]) => m.de === d).map(([, m]) => m.em), ...(D.pesquisas?.[j] || []).filter(([, p]) => p.de === d).map(([, p]) => p.em)])].filter(Boolean);
-  return { d, est: wait.length ? 'esp' : run.length ? 'trab' : 'par', wait, run, feito: done.filter(p => hoje(tp(p))).sort((a, b) => novo(tp(a), tp(b))), ultimoFeito: done.map(tp).sort(novo)[0] || null, ultima: sinais.sort(novo)[0] || null, tp };
+  /* também é trabalho: pesquisa andando de que ela é a autora e etapa aberta numa frente dela. A etapa não guarda quem a abriu: o vínculo é pela frente, que pertence a quem fez o pedido mais recente nela (nunca por texto) */
+  const pesq = js.flatMap(j => (D.pesquisas?.[j] || []).filter(([, p]) => p.de === d && p.s === 'andando').map(([id, p]) => ({ k: `${j}/${id}`, t: p.titulo || id })));
+  const dono = f => PS().filter(p => p.f === f.k && p.de).sort((a, b) => novo(tp(a), tp(b)))[0]?.de;
+  const etp = F.filter(f => js.includes(f.j) && dono(f) === d).flatMap(f => etapas(f).filter(e => !e.fim).map(e => ({ k: `${f.k}/${e.nome}`, t: e.nome, f: f.nome })));
+  return { d, est: wait.length ? 'esp' : run.length || pesq.length || etp.length ? 'trab' : 'par', wait, run, pesq, etp, feito: done.filter(p => hoje(tp(p))).sort((a, b) => novo(tp(a), tp(b))), ultimoFeito: done.map(tp).sort(novo)[0] || null, ultima: sinais.sort(novo)[0] || null, tp };
 }
 function equipe() {
   const c = $('equipe'); c.hidden = !compacto(); if (!compacto()) return;
   const extra = [...new Set(PS().filter(p => p.de && !SESSOES.includes(p.de) && (p.s === 'run' || p.s === 'wait')).map(p => p.de))], foco = c.contains(document.activeElement) ? document.activeElement.dataset.s : null;
   c.replaceChildren(...[...SESSOES, ...extra].map(d => {
     const z = sessaoDados(d), [en] = ESTS[z.est], x = btn('eq', '', () => abrirSessao(d)), s = el('span', 'eq-i', quem(d)[0]), t = el('span', 'eq-t'), pt = el('i', 'eq-d');
-    const f = z.est === 'esp' ? `Espera você · ${z.wait[0].t}` : z.est === 'trab' ? (z.run.length > 1 ? `${z.run.length} em andamento · ` : '') + z.run[0].t : 'Sem trabalho no momento';
+    const f = z.est === 'esp' ? `Espera você · ${z.wait[0].t}` : z.est === 'trab' ? ((z.run.length + z.pesq.length + z.etp.length) > 1 ? `${z.run.length + z.pesq.length + z.etp.length} em andamento · ` : '') + (z.run[0]?.t || z.pesq[0]?.t || z.etp[0].t) : 'Sem trabalho no momento';
     s.style.background = corSessao(d); pt.style.setProperty('--c', ESTS[z.est][1]); t.append(el('b', '', quem(d)), el('span', '', f));
-    x.dataset.s = d; x.setAttribute('aria-haspopup', 'dialog'); x.setAttribute('aria-pressed', sdAberta === d); x.setAttribute('aria-label', `${quem(d)}, ${en.toLowerCase()}. ${f}`); x.title = `${quem(d)}: ${f}`; x.append(s, t, pt); return x;
+    x.dataset.s = d; x.dataset.nome = quem(d); x.setAttribute('aria-haspopup', 'dialog'); x.setAttribute('aria-pressed', sdAberta === d); x.setAttribute('aria-label', `${quem(d)}, ${en.toLowerCase()}. ${f}`); x.title = `${quem(d)}: ${f}`; x.append(s, t, pt); return x;
   }));
   if (foco) c.querySelector(`[data-s="${foco}"]`)?.focus({ preventScroll: true });
 }
@@ -999,19 +1004,38 @@ function sessao(forcar) {
   const [en, cor] = ESTS[z.est], av = $('sd-av'), sc = $('sd').querySelector('.cfg-md'), rol = sc.scrollTop, foco = m.contains(document.activeElement) ? document.activeElement.dataset.k || document.activeElement.dataset.f : null;
   av.textContent = quem(d)[0]; av.style.background = corSessao(d); $('sd-t').textContent = quem(d); $('sd-pt').style.setProperty('--c', cor); $('sd-es').textContent = en; $('sd-es').style.color = z.est === 'esp' ? 'var(--bad)' : z.est === 'trab' ? 'var(--ok)' : 'var(--muted)';
   $('sd-si').textContent = z.ultima ? `última atividade ${ha(min(z.ultima))}` : '';
-  const sec = (t, cls, ...nos) => { const s = el('section', 'cfg-sc'), h = el('h3', 'cfg-st' + (cls ? ' ' + cls : ''), t); s.append(h, ...nos); return s; }, nos = [];
-  const ag = z.est === 'trab' ? (z.run[0].l[0]?.[1] || z.run[0].t) : z.est === 'esp' ? `Esperando a sua resposta: ${z.wait[0].t}.` : 'Sem nada em andamento. Pode receber um pedido.';
-  nos.push(sec('Agora', '', el('p', 'sd-ag', ag)));
-  if (z.wait.length) nos.push(sec('Esperando você', 'sd-eh', ...z.wait.map(p => { const b = el('div', 'sd-esp'), r = el('div', 'sd-lin'); const rb = btn('btn rd', 'Responder', () => irAoCartao(p)); rb.dataset.f = 'r' + p.k; r.append(el('span', 'muted small', `perguntou ${ha(p.m)}`), rb); b.append(el('p', '', p.q || p.t), r); return b; })));
+  const sec = (t, cls, id, ...nos) => { const s = el('section', 'cfg-sc'), h = el('h3', 'cfg-st' + (cls ? ' ' + cls : ''), t); s.id = id; h.tabIndex = -1; s.append(h, ...nos); return s; }, nos = [];
+  /* três números no topo; cada um é um botão que leva até a sua parte */
+  const velha = z.wait.length ? Math.max(...z.wait.map(p => p.m)) : 0, hora = z.run.filter(p => p.m < 60).length, ult = z.feito[0] ? hh(Date.parse(z.tp(z.feito[0]))) : '';
+  const nm = (id, n, rot, sub, cls) => { const b = btn('sd-n' + (cls ? ' ' + cls : ''), '', () => { const s = $(id); s.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); s.querySelector('h3')?.focus({ preventScroll: true }); }); b.dataset.f = 'n-' + id; b.setAttribute('aria-label', `${n} ${rot}. ${sub}. Ir para a lista.`); b.append(el('b', '', String(n)), el('span', '', rot), el('span', 'muted small', sub)); return b; };
+  const tres = el('div', 'sd-ns');
+  tres.append(nm('sd-s-esp', z.wait.length, z.wait.length === 1 ? 'espera você' : 'esperam você', z.wait.length ? `a mais antiga ${ha(velha)}` : 'nada espera', z.wait.length ? 'bad' : ''),
+    nm('sd-s-and', z.run.length + z.pesq.length + z.etp.length, z.run.length + z.pesq.length + z.etp.length === 1 ? 'frente aberta' : 'frentes abertas', z.run.length + z.pesq.length + z.etp.length ? (hora ? `${hora} ${hora === 1 ? 'andou' : 'andaram'} na última hora` : 'nenhuma andou na última hora') : 'nada aberto'),
+    nm('sd-s-hoje', z.feito.length, z.feito.length === 1 ? 'entrega hoje' : 'entregas hoje', z.feito.length ? `a última às ${ult}` : 'nada concluído'));
+  nos.push(tres);
+  if (z.wait.length) nos.push(sec('Esperando você', 'sd-eh', 'sd-s-esp', ...z.wait.map(p => { const b = el('div', 'sd-esp' + (p.m >= 15 * DIA ? ' velha' : '')), rb = btn('btn rd', 'Responder', () => irAoCartao(p)); rb.dataset.f = 'r' + p.k; rb.setAttribute('aria-label', `Responder: ${p.q || p.t}`); const x = el('div'); x.append(el('p', '', p.q || p.t), el('span', 'muted small', `perguntou ${ha(p.m)}`)); b.append(x, rb); return b; })));
   const tr = z.run.length ? z.run.map(p => {
-    const k = p.k, ab = sdExp.has(k), w = el('div', 'sd-tb'), h = btn('sd-tbh', '', () => { if (!sdExp.delete(k)) sdExp.add(k); sessao(true); m.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); });
-    h.dataset.k = k; h.setAttribute('aria-expanded', ab); const t1 = el('span', 'sd-tt'), ch = el('i', 'sd-ch'); t1.append(el('b', '', p.t), ch);
-    h.append(t1, el('span', 'muted small', `começou ${ha(min(p.criado || p.l.at(-1)?.[0]))}`), el('span', 'sd-at', `Agora: ${p.l[0]?.[1] || p.t}`)); w.append(h);
+    const k = p.k, ab = sdExp.has(k), parada = p.m >= DIA, w = el('div', 'sd-tb' + (parada ? ' par' : '')), h = btn('sd-tbh', '', () => { if (!sdExp.delete(k)) sdExp.add(k); sessao(true); m.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); });
+    h.dataset.k = k; h.setAttribute('aria-expanded', ab); const t1 = el('span', 'sd-tt'), pt = el('i', 'sd-pt'), nov = p.l[0]?.[1]; pt.style.background = parada ? 'var(--muted)' : p.m < 60 ? 'var(--ok)' : 'var(--warn)';
+    const dias = Math.floor(p.m / DIA); t1.append(pt, el('b', '', p.t), el('span', 'muted small sd-ha', parada ? `sem novidade há ${dias} ${dias === 1 ? 'dia' : 'dias'}` : ha(p.m)));
+    h.append(t1); if (nov && nov !== p.t) h.append(el('span', 'sd-at', nov)); w.append(h);
     if (ab) { const u = el('ul', 'log sd-reg'); p.l.forEach(([e, x]) => { const li = el('li'), t = el('time', '', hh(Date.parse(e))); li.append(t, x); u.append(li); }); w.append(u); }
     return w;
-  }) : [el('p', 'sd-vz', 'Nada em andamento.' + (z.ultimoFeito ? ` Último trabalho concluído às ${hh(Date.parse(z.ultimoFeito))}.` : ''))];
-  nos.push(sec('Em andamento', '', ...tr));
-  nos.push(sec('Feito hoje', '', ...(z.feito.length ? z.feito.slice(0, 8).map(p => { const r = el('div', 'sd-fe'); r.append(el('span', 'mn', hh(Date.parse(z.tp(p)))), el('span', '', p.t)); return r; }) : [el('p', 'muted', 'Nada concluído hoje.')])));
+  }) : z.pesq.length || z.etp.length ? [] : [el('p', 'sd-vz', 'Nada em andamento.' + (z.ultimoFeito ? ` Último trabalho concluído às ${hh(Date.parse(z.ultimoFeito))}.` : ''))];
+  [...z.pesq.map(x => [x.t, 'pesquisa', 'p']), ...z.etp.map(x => [x.t, `etapa · ${x.f}`, 'e'])].forEach(([t, r, c]) => { const w = el('div', 'sd-tb'), t1 = el('span', 'sd-tt sd-ln'), pt = el('i', 'sd-pt'); pt.style.background = 'var(--ok)'; w.dataset.f = 'and-' + c; t1.append(pt, el('b', '', t), el('span', 'muted small sd-ha', r)); w.append(t1); tr.push(w); });
+  nos.push(sec('Em andamento', '', 'sd-s-and', ...tr));
+  /* Hoje: o resumo agrupa pela frente do cartão (dado que existe); a lista inteira abre no link */
+  let hj = [];
+  if (z.feito.length) {
+    const g = new Map(); z.feito.forEach(p => { const o = g.get(p.f) || { n: 0, u: z.tp(p) }; o.n++; g.set(p.f, o); });
+    const gs = [...g].map(([f, o]) => [F.find(x => x.k === f)?.nome || 'Geral', o.n, o.u]).sort((a, b) => b[1] - a[1]), un = n => n === 1 ? '1 entrega' : `${n} entregas`;
+    const lin = gs.length <= 2 ? gs.map(([nome, n, u]) => `${un(n)} em ${nome} · a última às ${hh(Date.parse(u))}`) : [`${un(gs[0][1])} em ${gs[0][0]} · a última às ${hh(Date.parse(gs[0][2]))}`, `${un(gs.slice(1).reduce((a, x) => a + x[1], 0))} em outras ${gs.length - 1} frentes`];
+    hj = lin.map(t => el('p', 'sd-rs', t));
+    const ab = sdExp.has('__hoje'), lk = btn('lk', ab ? 'Esconder as entregas' : `Ver as ${z.feito.length} entregas, uma a uma`, () => { if (!sdExp.delete('__hoje')) sdExp.add('__hoje'); sessao(true); m.querySelector('[data-f="ver-hoje"]')?.focus({ preventScroll: true }); });
+    lk.dataset.f = 'ver-hoje'; lk.setAttribute('aria-expanded', ab); lk.setAttribute('aria-controls', 'sd-lista'); hj.push(lk);
+    if (ab) { const l = el('div', 'sd-lista'); l.id = 'sd-lista'; z.feito.forEach(p => { const r = el('div', 'sd-fe'); r.append(el('span', 'mn', hh(Date.parse(z.tp(p)))), el('span', '', p.t)); l.append(r); }); hj.push(l); }
+  } else hj = [el('p', 'muted', 'Nada concluído hoje.')];
+  nos.push(sec('Hoje', '', 'sd-s-hoje', ...hj));
   const ac = el('section', 'cfg-sc sd-ac');
   if (SESSOES.includes(d)) ac.append(btn('btn go', 'Abrir a conversa com ela', () => { fecharSessao(false); cvDestino = d; if (!cvAberta) { cvAberta = true; localStorage.setItem(CV_ABERTA, '1'); } rolar = true; conversa(); $('cv-texto')?.focus({ preventScroll: true }); }));
   ac.append(btn('btn', 'Ver os cartões dela', () => { fecharSessao(false); sessF = d; draw(); document.querySelector('.so.sf .lk')?.focus({ preventScroll: true }); }));
@@ -1078,7 +1102,7 @@ function irVista(v) { if (deskV !== 'mesa') irDesk('mesa'); vista = v; if (v ===
 function barra() {
   const on = cel.matches && dentroAgora; document.body.classList.toggle('cel', on); if (on) $('novo').placeholder = 'O que você precisa? Peça algo'; else if (!painelOn) $('novo').removeAttribute('placeholder'); document.body.dataset.vista = on ? vista : '';
   const b = $('bbar'); b.hidden = !on; if (!on) return;
-  [['mesa', 'b-mesa'], ['pesq', 'b-pesq'], ['painel', 'b-painel']].forEach(([v, id]) => { const x = $(id); x.setAttribute('aria-pressed', vista === v); x.classList.toggle('on', vista === v); if (vista === v) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  [['mesa', 'b-mesa'], ['pesq', 'b-pesq'], ['painel', 'b-painel']].forEach(([v, id]) => { const x = $(id), marca = vista === v && deskV !== 'arq'; x.setAttribute('aria-pressed', marca); x.classList.toggle('on', marca); if (marca) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   const n = V().filter(p => p.s === 'wait').length; $('b-mesa-n').textContent = n || ''; $('b-mesa-n').hidden = !n;
 }
 ['mesa', 'pesq', 'painel'].forEach(v => { $('b-' + v).onclick = () => irVista(v); });
