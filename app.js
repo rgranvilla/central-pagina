@@ -920,7 +920,7 @@ async function voltou() {
 let sdAberta = null, sdOrigem = null; const sdExp = new Set();
 const PS = () => P.filter(p => cur === 'all' || p.j === cur);
 const corSessao = d => `var(--f${SESSOES.indexOf(d) % 5 + 1 || 3})`;
-const ESTS = { trab: ['Trabalhando', 'var(--ok)'], esp: ['Esperando você', 'var(--bad)'], par: ['Parada', 'var(--field)'] };
+const ESTS = { trab: ['Trabalhando', 'var(--ok)'], esp: ['Esperando você', 'var(--bad)'], par: ['Sem pedido', 'var(--field)'] };
 function sessaoDados(d) {
   const l = PS().filter(p => (p.de || '') === d), tp = p => p.l[0]?.[0] || p.criado, novo = (a, b) => a < b ? 1 : -1;
   const wait = l.filter(p => p.s === 'wait').sort((a, b) => a.m - b.m), run = l.filter(p => p.s === 'run').sort((a, b) => a.m - b.m), done = l.filter(p => p.s === 'done');
@@ -945,7 +945,7 @@ function sessao(forcar) {
   if (!forcar && m._sig === sig) return; m._sig = sig;
   const [en, cor] = ESTS[z.est], av = $('sd-av'), sc = $('sd').querySelector('.cfg-md'), rol = sc.scrollTop, foco = m.contains(document.activeElement) ? document.activeElement.dataset.k || document.activeElement.dataset.f : null;
   av.textContent = quem(d)[0]; av.style.background = corSessao(d); $('sd-t').textContent = quem(d); $('sd-pt').style.setProperty('--c', cor); $('sd-es').textContent = en; $('sd-es').style.color = z.est === 'esp' ? 'var(--bad)' : z.est === 'trab' ? 'var(--ok)' : 'var(--muted)';
-  $('sd-si').textContent = z.ultima ? `· última atividade ${ha(min(z.ultima))}` : '';
+  $('sd-si').textContent = z.ultima ? `última atividade ${ha(min(z.ultima))}` : '';
   const sec = (t, cls, ...nos) => { const s = el('section', 'cfg-sc'), h = el('h3', 'cfg-st' + (cls ? ' ' + cls : ''), t); s.append(h, ...nos); return s; }, nos = [];
   const ag = z.est === 'trab' ? (z.run[0].l[0]?.[1] || z.run[0].t) : z.est === 'esp' ? `Esperando a sua resposta: ${z.wait[0].t}.` : 'Sem nada em andamento. Pode receber um pedido.';
   nos.push(sec('Agora', '', el('p', 'sd-ag', ag)));
@@ -963,12 +963,15 @@ function sessao(forcar) {
   if (SESSOES.includes(d)) ac.append(btn('btn go', 'Abrir a conversa com ela', () => { fecharSessao(false); cvDestino = d; if (!cvAberta) { cvAberta = true; localStorage.setItem(CV_ABERTA, '1'); } rolar = true; conversa(); $('cv-texto')?.focus({ preventScroll: true }); }));
   ac.append(btn('btn', 'Ver os cartões dela', () => { fecharSessao(false); sessF = d; draw(); document.querySelector('.so.sf .lk')?.focus({ preventScroll: true }); }));
   [...ac.children].forEach((b, i) => { b.dataset.f = 'ac' + i; });
-  nos.push(ac); m.replaceChildren(...nos); sc.scrollTop = rol;
+  nos.push(ac); m.replaceChildren(...nos); sc.scrollTop = rol; sdQuebra();
   if (foco) { const y = [...m.querySelectorAll('[data-k],[data-f]')].find(x => (x.dataset.k || x.dataset.f) === foco); (y || $('sd-fechar')).focus({ preventScroll: true }); }
 }
+/* o ponto do meio separa o estado da última atividade; se a última atividade quebrar de linha, o ponto some (nunca começa a linha de baixo) */
+function sdQuebra() { const sp = $('sd-sp'), si = $('sd-si'), es = $('sd-es'); sp.hidden = !si.textContent; if (sp.hidden || $('sd').hidden) return; if (si.offsetTop > es.offsetTop + 2) sp.hidden = true; }
+addEventListener('resize', () => { if (sdAberta) sdQuebra(); });
 function abrirSessao(d) {
   if (sdAberta) return; sdOrigem = document.activeElement; sdAberta = d; $('sd').hidden = false; document.body.classList.add('sd-aberta'); FUNDO().forEach(e => { if (e) e.inert = true; });
-  sessao(true); $('sd').querySelector('.cfg-md').scrollTop = 0; $('sd-fechar').focus(); equipe();
+  sessao(true); $('sd').querySelector('.cfg-md').scrollTop = 0; sdQuebra(); $('sd-fechar').focus(); equipe();
 }
 function fecharSessao(voltar = true) {
   if (!sdAberta) return; const d = sdAberta, o = sdOrigem; sdAberta = null; sdOrigem = null; $('sd').hidden = true; document.body.classList.remove('sd-aberta'); FUNDO().forEach(e => { if (e) e.inert = false; }); equipe();
