@@ -8,13 +8,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com https://central.devtrails.com.br; media-src blob: data:; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <title>Central</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&family=JetBrains+Mono:wght@400&display=swap">
-<link rel="stylesheet" href="estilo.css?v=2a62eab83b">
+<link rel="stylesheet" href="estilo.css?v=6f8e9fb94d">
 </head>
 <body>
 <div id="faixa" class="faixa" role="status" hidden></div>
 <main>
   <button type="button" id="aba-painel" class="aba-painel" aria-controls="painel" aria-expanded="false" hidden><span class="aba-in"><span class="aba-seta" aria-hidden="true"></span><span class="aba-n" id="aba-n"></span><span class="aba-t">Painel</span></span></button>
-  <aside id="painel" class="painel" aria-label="Painel" hidden></aside>
+  <nav id="painel" class="painel" aria-label="Menu da Central" hidden></nav>
   <div class="corpo">
   <header>
     <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p></div></div>
@@ -68,17 +68,12 @@
     <section id="s-use" class="use" hidden></section>
     <div id="lists"></div>
     <section id="s-pesq" class="pesq" hidden></section>
-    <div id="rodape"><button type="button" class="cfg-lin" id="srv-abrir" aria-haspopup="dialog" aria-expanded="false"><span class="cfg-dot" id="cfg-dot"></span><span class="cfg-n">Configurações</span><span class="cfg-sit" id="cfg-sit"></span></button></div>
+    <div id="rodape"><button type="button" class="cfg-lin" id="srv-abrir" aria-haspopup="dialog" aria-expanded="false"><svg class="cfg-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><path d="M16 5a2 2 0 100 4 2 2 0 000-4zM8 15a2 2 0 100 4 2 2 0 000-4z"/></svg><span class="cfg-dot" id="cfg-dot"></span><span class="cfg-n">Configurações</span><span class="cfg-sit" id="cfg-sit"></span></button></div>
   </div>
   </div>
 </main>
 <div id="v-pesq" class="vpesq" hidden>
-  <nav class="trilho" aria-label="Navegação da Central">
-    <svg class="tr-logo" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="15" cy="15" r="6" fill="currentColor"/></svg>
-    <button type="button" class="tr-b" id="tr-mesa" aria-label="Mesa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg><i id="tr-mesa-n" hidden></i></button>
-    <button type="button" class="tr-b" id="tr-and" aria-label="Andamento" title="Andamento"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></button>
-    <button type="button" class="tr-b" id="tr-pesq" aria-label="Pesquisas" title="Pesquisas" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
-  </nav>
+  <div id="pq-menu" class="pq-menu"></div>
   <aside class="pq2-lista" aria-label="Pesquisas">
     <div class="pq2-top"><span class="pq2-av" aria-hidden="true">P</span><div><h1 id="pq-tit" tabindex="-1">Pesquisas</h1><div class="muted small">do Poulenc, separadas dos pedidos</div></div></div>
     <div role="group" aria-label="Filtrar" class="pq2-fs"><button type="button" class="pq2-f" data-f="todas" aria-pressed="true">Todas</button><button type="button" class="pq2-f" data-f="decidir" aria-pressed="false">Para decidir</button><button type="button" class="pq2-f" data-f="andando" aria-pressed="false">Em andamento</button></div>
@@ -127,8 +122,8 @@
   </div>
 </div>
 <div class="toast" id="toast" hidden><span id="msg" role="status"></span><button id="undo">Desfazer</button></div>
-<script src="dados.js?v=2a62eab83b"></script>
-<script src="app.js?v=2a62eab83b"></script>
-<script src="cerebro.js?v=2a62eab83b"></script>
+<script src="dados.js?v=6f8e9fb94d"></script>
+<script src="app.js?v=6f8e9fb94d"></script>
+<script src="cerebro.js?v=6f8e9fb94d"></script>
 </body>
 </html>

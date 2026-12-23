@@ -7,6 +7,9 @@ const min = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000
 const hoje = iso => new Date(iso).toDateString() === new Date().toDateString();
 const G = [['wait', 'Esperando você', 'Esperando'], ['run', 'Em andamento', 'Fazendo'], ['queue', 'Na fila', 'Na fila'], ['done', 'Concluídos hoje', 'Feitos']];
 const larga = matchMedia('(min-width:1280px)'), assim = matchMedia('(min-width:1700px)'), cel = matchMedia('(max-width:560px)'); let painelOn = false, dentroAgora = false, vista = 'mesa', aba = 'run'; const lugares = [];
+/* menu lateral: reduzido ou aberto, guardado neste aparelho */
+const MN_CHAVE = 'central.menu.reduzido'; let mnRed = localStorage.getItem(MN_CHAVE) === '1', mnProjAberto = false; const MN = {};
+const mnR = () => painelOn && mnRed;
 const compacto = () => painelOn || cel.matches;   // cartões e Equipe do desenho novo: no painel (desktop) e no celular
 const GERAL = 'geral';                // a frente de quem não tem outra
 const COR = i => `var(--f${i % 5 + 1})`;
@@ -163,15 +166,17 @@ function situacao(f) {
 function frentes() {
   const c = $('frentes'), v = F.filter(f => cur === 'all' || f.j === cur); c.hidden = !v.length; if (!v.length) return;
   const vivas = v.filter(f => !f.fim), on = vivas.filter(f => !f.off).sort((a, b) => b.estrela - a.estrela), off = vivas.filter(f => f.off), feitas = v.filter(f => f.fim), p = el('div', 'panel');
-  const h = btn('fh', '', () => { verF = !verF; frentes(); $('fh').focus(); }), r = el('span', 'fs'); h.id = 'fh'; h.setAttribute('aria-expanded', verF);
-  h.append(el('b', '', 'Frentes'), el('span', 'n', `${on.length} ativa${on.length === 1 ? '' : 's'}`));
-  if (!verF) {
+  const ver = verF && !mnR();   // com o menu reduzido só aparecem os pontos das frentes
+  const h = btn('fh', '', () => { verF = !verF; frentes(); $('fh').focus(); }), r = el('span', 'fs'); h.id = 'fh'; h.setAttribute('aria-expanded', ver);
+  if (painelOn) h.title = 'Ver todas as frentes e ajustá-las';
+  h.append(el('b', '', painelOn ? 'Trabalho' : 'Frentes'), el('span', 'n', `${on.length} ativa${on.length === 1 ? '' : 's'}`));
+  if (!ver) {
     on.forEach(f => { const s = situacao(f), x = el('span', 'ch'), i = el('i', 'fd'); i.style.setProperty('--c', f.cor); x.append(i, f.id === GERAL && cur === 'all' && J.length > 1 ? `${f.nome} · ${nome(f.j)}` : f.nome); if (s.w) { const e = el('em', '', s.w); e.setAttribute('aria-label', `${s.w} esperando você`); x.append(e); } r.append(x); });
     if (on.length && !painelOn) h.append(r);
   }
-  p.append(h);
-  if (painelOn && !verF && on.length) { const l = el('div', 'p-fl'); on.forEach(f => l.append(linhaFrente(f))); p.append(l); }
-  if (verF) {
+  if (painelOn) { const hd = el('div', 'mn-lh'); hd.append(h); if (fr) hd.append(btn('lk mn-vt', 'Ver todos', () => setF(null))); p.append(hd); } else p.append(h);
+  if (painelOn && !ver && on.length) { const l = el('div', 'p-fl'); on.forEach(f => l.append(linhaFrente(f))); p.append(l); }
+  if (ver) {
     /* abas: Em desenvolvimento (habilitadas e desabilitadas) e Concluídas */
     const abas = [['dev', 'Ativas', on.length + off.length], ['fim', 'Concluídas', feitas.length]], tl = el('div', 'abas'), pn = el('div', 'aba');
     tl.setAttribute('role', 'tablist'); tl.setAttribute('aria-label', 'Frentes'); pn.id = 'aba-painel'; pn.setAttribute('role', 'tabpanel'); pn.tabIndex = 0;
@@ -188,7 +193,7 @@ function frentes() {
     p.append(tl, pn);
   }
   c.replaceChildren(p);
-  if (fr) { const x = el('p', 'so', `Mostrando só: ${F.find(f => f.k === fr)?.nome || ''}`); x.append(btn('lk', painelOn ? 'Mostrar todas' : 'Ver todas', () => setF(null))); c.append(x); }
+  if (fr && !painelOn) { const x = el('p', 'so', `Mostrando só: ${F.find(f => f.k === fr)?.nome || ''}`); x.append(btn('lk', 'Ver todas', () => setF(null))); c.append(x); }
 }
 function marcar(f, tipo, sim, aviso) {
   Dados.marcar(`${tipo}:${f.k}`, sim); if (tipo === 'fora' && sim && fr === f.k) fr = null;
@@ -196,7 +201,8 @@ function marcar(f, tipo, sim, aviso) {
 }
 function linhaFrente(f) {
   const s = situacao(f), x = btn('p-f', '', () => setF(fr === f.k ? null : f.k)), t = el('b'), i = el('i', 'fd');
-  x.id = 'f-' + f.k; i.style.setProperty('--c', f.cor); x.setAttribute('aria-pressed', fr === f.k); t.append(i, f.nome);
+  x.id = 'f-' + f.k; i.style.setProperty('--c', f.cor); x.setAttribute('aria-pressed', fr === f.k); t.append(i, el('span', 'fn', f.nome));
+  x.setAttribute('aria-label', `${f.nome}, ${s.texto}`); x.title = f.nome;
   if (f.id === GERAL && cur === 'all' && J.length > 1) t.append(el('span', 'pj', nome(f.j)));
   if (s.w) { const e = el('em', '', s.w); e.setAttribute('aria-label', `${s.w} esperando você`); t.append(e); }
   x.append(t, el('small', '', s.texto)); return x;
@@ -257,10 +263,11 @@ function linhaDoTempo(v) {
     es.forEach(([a, z, n]) => { const i = el('i'); i.title = `${n}: ${hora(a)} a ${hora(z)}`; i.style.left = (a - ini) / tot * 100 + '%'; i.style.width = `max(3px, ${(z - a) / tot * 100}%)`; i.style.setProperty('--c', f.cor); b.append(i); }); r.append(el('span', '', f.nome), b); d.append(r); });
   const x = el('div', 'ln eixo'), y = el('div'); y.append(el('span', '', hora(ini)), el('span', '', hora(ini + tot / 2)), el('span', '', 'agora ' + hora(agora))); x.append(el('span'), y); d.append(x); return d;
 }
-function setF(k) { const o = fr; fr = k; if (cel.matches && vista === 'painel' && k) { vista = 'mesa'; barra(); scrollTo({ top: 0 }); } open = primeiroQueEspera(); draw(); ($('f-' + (k || o)) || $('fh'))?.focus(); }
+function setF(k) { const o = fr; fr = k; naMesa(); if (cel.matches && vista === 'painel' && k) { vista = 'mesa'; barra(); scrollTo({ top: 0 }); } open = primeiroQueEspera(); draw(); ($('f-' + (k || o)) || $('fh'))?.focus(); }
+const escolherProj = k => { cur = k; fr = null; envOpen = null; open = primeiroQueEspera(); draw(); };
 function projetos() {
   const b = (k, t) => {
-    const x = btn('', t, () => { cur = k; fr = null; envOpen = null; open = primeiroQueEspera(); draw(); const y = $('projs').querySelector('[aria-pressed=true]'); y.focus(); y.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+    const x = btn('', t, () => { escolherProj(k); const y = $('projs').querySelector('[aria-pressed=true]'); y.focus(); y.scrollIntoView({ block: 'nearest', inline: 'center' }); });
     const n = P.filter(p => p.s === 'wait' && soltas(p) && (k === 'all' || p.j === k)).length; x.setAttribute('aria-pressed', cur === k);
     if (n) { const e = el('em', '', n); e.setAttribute('aria-label', n + ' esperando você'); x.append(e); } return x;
   };
@@ -271,7 +278,7 @@ function projetos() {
 function ambientes() {
   const v = painel('ambientes'), c = $('env'); c.hidden = !v; if (!v) return;
   const r = el('div', 'eb'); r.setAttribute('role', 'group'); r.setAttribute('aria-label', 'Ambientes de ' + nome(v.j));
-  v.lista.forEach((a, i) => { const b = btn({ ok: 'ok', atencao: 'at', parado: 'bad' }[a.s] || 'at', '', () => { envOpen = envOpen === i ? null : i; ambientes(); $('env').querySelectorAll('.eb button')[i].focus(); }); b.setAttribute('aria-expanded', envOpen === i); b.append(el('i'), el('b', '', a.nome), el('span', '', a.palavra)); r.append(b); });
+  v.lista.forEach((a, i) => { const b = btn({ ok: 'ok', atencao: 'at', parado: 'bad' }[a.s] || 'at', '', () => { envOpen = envOpen === i ? null : i; ambientes(); $('env').querySelectorAll('.eb button')[i].focus(); }); b.setAttribute('aria-expanded', envOpen === i); b.append(el('i'), el('b', '', a.nome), el('span', '', a.palavra)); b.title = `${a.nome}: ${a.palavra}`; b.setAttribute('aria-label', `${a.nome}, ${a.palavra}`); r.append(b); });
   c.replaceChildren(r);
   const lig = painelOn && v.lista.find(a => a.pedido && a.s !== 'ok'); if (lig) { const y = P.some(p => p.t === lig.pedido && p.s !== 'done'), b = btn('btn p-lig', y ? 'Já pedido' : lig.pedido, () => criar(lig.pedido, v.j)); b.disabled = y; c.append(b); }
   const x = v.lista[envOpen]; if (!x) return;
@@ -294,9 +301,9 @@ function consumo() {
 function indicadores() {
   const by = k => V().filter(p => p.s === k), w = by('wait'), r = by('run'), q = fila(by('queue')), st = r.filter(p => p.m >= DIA).length, u = painel('consumo'), z = u && u.dias.at(-1);
   const sub = { wait: w.length ? 'Mais antigo: ' + ha(Math.max(...w.map(p => p.m))) : 'Tudo respondido', run: st ? st + (st > 1 ? ' parados' : ' parado') : r.length ? 'Tudo andando' : 'Nada em curso', queue: q.length ? 'Próximo: ' + q[0].t : 'Fila vazia', done: by('done').length ? 'Último: ' + ha(Math.min(...by('done').map(p => p.m))) : 'Nenhum ainda' };
-  const mk = (k, t, s, n, x, f) => { const b = btn('tile ' + k, '', f), l = el('span'); l.append(el('span', 'long', t), el('span', 'short', s)); b.setAttribute('aria-label', `${t}: ${n}. ${x}`); const sm = el('small', k === 'run' && st ? 'warn' : '', x); sm.title = x; b.append(l, el('strong', '', n), sm); return b; };
-  const c = mk('use', 'Consumo do dia', 'Tokens', z ? mi(T(z)) : '–', u ? 'Ver como reduzir' : 'Sem medição', () => { useOpen = !useOpen; consumo(); indicadores(); $('tiles').lastChild.focus(); }); c.setAttribute('aria-expanded', useOpen);
-  $('tiles').replaceChildren(...G.map(([k, t, s]) => { const b = mk(k, t, s, by(k).length, sub[k], () => { const e = $('s-' + k); if (e) ir(e); }); if (k === 'wait' && !w.length) b.classList.add('zero'); return b; }), c);   // zero esperando: cartão neutro, o âmbar só volta quando há algo
+  const mk = (k, t, s, n, x, f) => { const b = btn('tile ' + k, '', f), l = el('span'); l.append(el('span', 'long', t), el('span', 'short', s)); b.setAttribute('aria-label', `${t}: ${n}. ${x}`); b.title = `${t}: ${n}. ${x}`; const sm = el('small', k === 'run' && st ? 'warn' : '', x); sm.title = x; b.append(l, el('strong', '', n), sm); return b; };
+  const c = mk('use', 'Consumo do dia', 'Tokens', z ? mi(T(z)) : '–', u ? 'Ver como reduzir' : 'Sem medição', () => { const vindo = deskV === 'pesq'; naMesa(); useOpen = vindo || !useOpen; consumo(); indicadores(); $('tiles').lastChild.focus(); }); c.setAttribute('aria-expanded', useOpen);
+  $('tiles').replaceChildren(...G.map(([k, t, s]) => { const b = mk(k, t, s, by(k).length, sub[k], () => { naMesa(); const e = $('s-' + k); if (e) ir(e); }); if (k === 'wait' && !w.length) b.classList.add('zero'); return b; }), c);   // zero esperando: cartão neutro, o âmbar só volta quando há algo
 }
 
 /* ---------- pesquisas: apontamentos e resultado de quem pesquisa (central.py pesquisa) ---------- */
@@ -356,9 +363,7 @@ let pqFiltro = 'todas', pqAberta = null; const pqResp = {};   // pqResp: a respo
 const pqVisivel = p => pqFiltro === 'todas' || (p.k === pqAberta && !!pqResp[p.k]) || (pqFiltro === 'decidir' ? p.e === 'wait' : p.e === 'run');
 function deskVista() {
   const on = !!D && larga.matches && dentroAgora && deskV === 'pesq', v = $('v-pesq');
-  document.body.classList.toggle('pesq-desk', on); v.hidden = !on; if (!on) return;
-  const n = V().filter(p => p.s === 'wait').length, m = $('tr-mesa');
-  m.setAttribute('aria-label', n ? `Mesa, ${n} ${n > 1 ? 'esperam' : 'espera'}` : 'Mesa'); m.title = m.getAttribute('aria-label'); $('tr-mesa-n').hidden = !n;
+  document.body.classList.toggle('pesq-desk', on); v.hidden = !on; menuLugar(on); pintarMenu(); if (!on) return;
   document.querySelectorAll('.pq2-f').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === pqFiltro));
   const itens = pesqItens(), grupos = pesqGrupos(itens.filter(pqVisivel)), flat = grupos.flatMap(g => g.l), c = $('pq-grupos');
   if (!flat.some(p => p.k === pqAberta)) pqAberta = flat[0]?.k || null;   // sem escolha (ou a escolhida saiu do filtro): a primeira da lista
@@ -427,8 +432,7 @@ function pqLeitor(p, tema) {
   nos.push(s); c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(...nos);
 }
 document.querySelectorAll('.pq2-f').forEach(b => { b.onclick = () => { pqFiltro = b.dataset.f; deskVista(); }; });
-$('tr-mesa').onclick = () => irDesk('mesa', () => document.querySelector('.p-nav button')?.focus({ preventScroll: true }));
-$('tr-and').onclick = () => { irDesk('mesa'); const e = $('s-run'); if (e) { ir(e); e.tabIndex = -1; e.focus({ preventScroll: true }); } };
+const naMesa = () => { if (deskV === 'pesq') irDesk('mesa'); };   // quem usa o menu na tela de Pesquisas e pede algo da Mesa volta primeiro para ela
 addEventListener('hashchange', () => { deskV = location.hash === '#pesquisas' ? 'pesq' : 'mesa'; deskVista(); });
 
 /* ---------- desenhar sem tirar o foco de quem está escrevendo ---------- */
@@ -1012,8 +1016,11 @@ function acomodar() {
   const ph = quer ? 'O que você precisa? Peça algo' : ''; if (ph) $('novo').placeholder = ph; else $('novo').removeAttribute('placeholder');
   if (quer) {
     $('equipe').before(levar('projs'));   // os botões de projeto sobem para o cabeçalho
-    p.replaceChildren(painelNav(), ...['tiles', 'env', 'frentes', 'rodape'].map(levar));
-  } else { $('equipe').hidden = true; while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } p.replaceChildren(); }
+    menuCriar(); const rod = el('div', 'mn-rod'); rod.append(MN.voz, levar('rodape'));
+    const rolo = el('div', 'mn-rolo'), pe = el('div', 'mn-pe'); rolo.append(levar('frentes')); pe.append(...['tiles', 'env'].map(levar), rod);   // só a lista de Trabalho rola; o topo (projeto, módulos) e o pé (resumo, consumo, ambientes, voz, configurações) ficam à vista
+    p.replaceChildren(MN.topo, MN.proj, MN.mod, rolo, pe);
+  } else { $('equipe').hidden = true; menuLugar(false); while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } p.replaceChildren(); }
+  document.body.classList.toggle('mn-red', mnR());
   if (!$('voz').hidden) vozRetexto();
 }
 /* com a conversa aberta, o painel sai de cena e fica uma aba na borda; clicar traz o painel por cima, com sombra */
@@ -1022,8 +1029,9 @@ function painelSobre(on) {
   if (on) $('painel').querySelector('.p-fechar')?.focus({ preventScroll: true }); else if (document.activeElement?.closest?.('#painel') || document.activeElement === document.body) $('aba-painel').focus({ preventScroll: true });
 }
 $('aba-painel').onclick = () => painelSobre(!document.body.classList.contains('painel-sobre'));
+/* com o menu reduzido (ou na tela de Pesquisas) não há gaveta: o menu já cabe */
 function abaPainel() {
-  const b = $('aba-painel'), n = V().filter(p => p.s === 'wait').length, e = $('aba-n'); b.hidden = !(painelOn && cvAberta && !assim.matches); e.textContent = n || ''; e.hidden = !n;
+  const b = $('aba-painel'), n = V().filter(p => p.s === 'wait').length, e = $('aba-n'); b.hidden = !(painelOn && cvAberta && !assim.matches && !mnRed && deskV !== 'pesq'); e.textContent = n || ''; e.hidden = !n;
   b.setAttribute('aria-label', n ? `Mostrar o painel. ${n} ${n > 1 ? 'esperam' : 'espera'} você` : 'Mostrar o painel'); b.title = 'Mostrar o painel';
 }
 /* celular (até 560 px): uma coluna, abas com número, barra de baixo Mesa / Pesquisas / Painel */
@@ -1049,11 +1057,77 @@ cel.addEventListener('change', () => { barra(); $('fab').hidden = !dentroAgora |
 function levar(id) { const n = $(id), m = document.createComment(id); n.replaceWith(m); lugares.push([n, m]); return n; }
 function textoVoz(on) { return on ? 'Ligada' : 'Desligada'; }   // o texto é só para leitor de tela: o botão é uma chave liga/desliga
 function vozRetexto() { const b = $('voz'); b.textContent = textoVoz(b.getAttribute('aria-pressed') === 'true'); }
-function painelNav() {
-  const n = el('div', 'p-nav'); n.setAttribute('role', 'group'); n.setAttribute('aria-label', 'Seção');
-  const m = btn('', 'Mesa', () => { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); }), q = btn('', 'Pesquisas', () => irDesk('pesq', () => $('pq-tit').focus({ preventScroll: true })));
-  m.setAttribute('aria-pressed', true); q.setAttribute('aria-pressed', false); n.append(m, q);
-  const f = btn('lk p-fechar', 'Recolher o painel', () => painelSobre(false)), d = el('div', 'p-topo'); d.append(f, n); return d;
+/* ---------- menu lateral (a partir de 1280 px): projeto, módulos, trabalho, resumo, ambientes, voz e configurações ----------
+   O painel antigo virou o menu: os mesmos blocos (frentes, resumo, ambientes, configurações) continuam com os mesmos ids; o que é novo
+   aqui é o topo (reduzir, projeto, módulos) e a linha da Voz. Reduzido, o menu fica só com ícones e pontos; a escolha fica neste aparelho. */
+const NS = 'http://www.w3.org/2000/svg';
+const ico = (...ds) => { const s = document.createElementNS(NS, 'svg'); Object.entries({ width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'aria-hidden': 'true' }).forEach(([k, v]) => s.setAttribute(k, v)); s.classList.add('mn-i'); ds.forEach(d => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); }); return s; };
+const ICO = {
+  mesa: () => ico('M5 4h14a2 2 0 012 2v2a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z', 'M5 14h14a2 2 0 012 2v2a2 2 0 01-2 2H5a2 2 0 01-2-2v-2a2 2 0 012-2z'),
+  pesq: () => ico('M11 4a7 7 0 100 14 7 7 0 000-14z', 'M20 20l-4-4'),
+  arq: () => ico('M4.5 3h4A1.5 1.5 0 0110 4.5v3A1.5 1.5 0 018.5 9h-4A1.5 1.5 0 013 7.5v-3A1.5 1.5 0 014.5 3z', 'M15.5 3h4A1.5 1.5 0 0121 4.5v3A1.5 1.5 0 0119.5 9h-4A1.5 1.5 0 0114 7.5v-3A1.5 1.5 0 0115.5 3z', 'M10 15h4a1.5 1.5 0 011.5 1.5v3A1.5 1.5 0 0114 21h-4a1.5 1.5 0 01-1.5-1.5v-3A1.5 1.5 0 0110 15z', 'M6.5 9v3h11V9M12 12v3'),
+  pasta: () => ico('M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z'),
+  voz: () => ico('M4 10v4h4l5 4V6L8 10H4zM17 9a4 4 0 010 6'),
+  cfg: () => ico('M4 7h10M18 7h2M4 17h2M10 17h10', 'M16 5a2 2 0 100 4 2 2 0 000-4z', 'M8 15a2 2 0 100 4 2 2 0 000-4z'),
+  col: () => ico('M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z', 'M9 4v16'),
+};
+const MODULOS = [['mesa', 'Mesa'], ['pesq', 'Pesquisas'], ['arq', 'Arquitetura']];
+function menuCriar() {
+  if (MN.topo) return;
+  const top = el('div', 'mn-top'), col = btn('mn-ib', '', () => mnReduzir(!mnRed)); col.id = 'mn-col'; col.append(ICO.col());
+  const logo = el('span', 'mn-logo', 'C'); logo.setAttribute('aria-hidden', 'true');
+  const fechar = btn('lk p-fechar', 'Recolher o painel', () => painelSobre(false));
+  top.append(logo, el('span', 'mn-nome', 'Central'), col, fechar); MN.topo = top; MN.col = col;
+  const pj = el('div', 'mn-pj'), pb = btn('mn-sel', '', () => { mnProjAberto = !mnProjAberto; pintarMenu(); }), lb = el('div', 'mn-lbl', 'Projeto'), pop = el('div', 'mn-pop');
+  pb.id = 'mn-pj'; pb.setAttribute('aria-haspopup', 'true'); pb.setAttribute('aria-controls', 'mn-pop'); pop.id = 'mn-pop'; pop.hidden = true;
+  pb.append(ICO.pasta(), el('span', 'mn-t mn-pn'), el('span', 'mn-t mn-cv', '▾'), el('span', 'mn-let')); pj.append(lb, pb, pop); MN.proj = pj; MN.pb = pb; MN.pop = pop;
+  const md = el('div', 'mn-md'), l = el('div', 'mn-list'); md.append(el('div', 'mn-lbl', 'Módulos'), l); md.setAttribute('role', 'group'); md.setAttribute('aria-label', 'Módulos');
+  MODULOS.forEach(([id, nome]) => {
+    const em = id === 'arq', b = btn('mi', '', () => { if (em) return; if (id === 'mesa') { if (deskV === 'pesq') irDesk('mesa', () => b.focus({ preventScroll: true })); else { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); } } else irDesk('pesq', () => $('pq-tit').focus({ preventScroll: true })); });
+    b.id = 'mn-' + id; b.dataset.mod = id; b.append(ICO[id](), el('span', 'mn-t', nome));
+    if (em) { b.setAttribute('aria-disabled', 'true'); b.classList.add('em'); b.append(el('span', 'mn-t mn-em', 'em breve')); b.title = 'Arquitetura: a tela ainda não existe (em breve)'; }
+    else { const n = el('span', 'bdg'), p = el('span', 'pt'); p.setAttribute('aria-hidden', 'true'); b.append(n, p); b.title = nome; }
+    l.append(b);
+  }); MN.mod = md;
+  const v = btn('mi', '', () => { if (!$('voz').hidden) $('voz').click(); }); v.id = 'mn-voz'; v.append(ICO.voz(), el('span', 'mn-t', 'Voz'), el('span', 'mn-t mn-vs')); MN.voz = v;
+  new MutationObserver(() => pintarVoz()).observe($('voz'), { attributes: true, attributeFilter: ['hidden', 'aria-pressed'] });
+  new MutationObserver(() => pintarVoz()).observe($('voz-prog'), { attributes: true, childList: true, subtree: true, attributeFilter: ['hidden', 'aria-valuenow'] });
+  document.addEventListener('pointerdown', e => { if (mnProjAberto && !e.target.closest?.('.mn-pj')) { mnProjAberto = false; pintarMenu(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && mnProjAberto) { e.preventDefault(); mnProjAberto = false; pintarMenu(); MN.pb.focus({ preventScroll: true }); } });
+}
+function pintarVoz() {
+  if (!MN.voz) return; const on = $('voz').getAttribute('aria-pressed') === 'true', t = on ? 'ligada' : 'desligada';
+  const pr = document.querySelector('#voz-prog [role=progressbar]'), bx = !$('voz-prog').hidden && on ? (pr ? `baixando ${pr.getAttribute('aria-valuenow')}%` : 'preparando…') : '';   // o download só aparece enquanto acontece
+  MN.voz.hidden = $('voz').hidden; MN.voz.querySelector('.mn-vs').textContent = bx || t; MN.voz.classList.toggle('bx', !!bx); MN.voz.classList.toggle('lig', on); MN.voz.setAttribute('aria-label', 'Voz, ' + (bx || t)); MN.voz.title = 'Voz: ' + (bx || t);
+}
+function pintarMenu() {
+  if (!painelOn || !MN.topo || !D) return;
+  const wait = V().filter(p => p.s === 'wait').length, pq = pesqItens().filter(p => p.e === 'wait').length, ver = x => x > 1 ? `${x} esperam você` : `${x} espera você`;
+  MN.col.setAttribute('aria-expanded', !mnRed); MN.col.setAttribute('aria-label', mnRed ? 'Abrir o menu' : 'Reduzir o menu'); MN.col.title = MN.col.getAttribute('aria-label');
+  const pn = cur === 'all' ? 'Todos os projetos' : nome(cur); MN.pb.setAttribute('aria-expanded', mnProjAberto); MN.pb.querySelector('.mn-pn').textContent = pn; MN.pb.querySelector('.mn-let').textContent = pn[0]; MN.pb.title = 'Projeto: ' + pn; MN.pb.setAttribute('aria-label', 'Projeto: ' + pn);
+  MN.pop.hidden = !mnProjAberto || mnRed;
+  MN.pop.replaceChildren(...[['all', 'Todos os projetos'], ...J.map(j => [j.id, j.nome])].map(([k, t]) => {
+    const n = P.filter(p => p.s === 'wait' && soltas(p) && (k === 'all' || p.j === k)).length, b = btn('mi' + (cur === k ? ' on' : ''), '', () => { mnProjAberto = false; escolherProj(k); MN.pb.focus({ preventScroll: true }); });
+    if (cur === k) b.setAttribute('aria-current', 'true'); b.append(el('span', 'mn-pt', t), el('span', 'mn-ps', n ? ver(n) : 'nada espera')); return b;
+  }));
+  [['mesa', wait], ['pesq', pq]].forEach(([id, n]) => {
+    const b = $('mn-' + id), nome = id === 'mesa' ? 'Mesa' : 'Pesquisas', ativo = (deskV === 'pesq') === (id === 'pesq');
+    b.classList.toggle('on', ativo); if (ativo) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    b.querySelector('.bdg').textContent = n || ''; b.querySelector('.bdg').hidden = !n; b.querySelector('.pt').hidden = !n; b.setAttribute('aria-label', n ? `${nome}, ${ver(n)}` : nome);
+  });
+  pintarVoz();
+}
+function mnReduzir(v) {
+  mnRed = v; localStorage.setItem(MN_CHAVE, v ? '1' : '0'); mnProjAberto = false;
+  if (v) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', 'false'); }   // reduzido: não há gaveta
+  document.body.classList.toggle('mn-red', mnR());
+  if (D) { frentes(); pintarMenu(); abaPainel(); }
+}
+/* o menu mora na Mesa; na tela de Pesquisas ele vai para a coluna da esquerda dela, o mesmo menu, e volta ao sair */
+function menuLugar(on) {
+  const p = $('painel'), slot = $('pq-menu'), foco = p.contains(document.activeElement) ? document.activeElement : null;
+  if (on && p.parentNode !== slot) { MN.casa = document.createComment('painel'); p.before(MN.casa); slot.append(p); foco?.focus({ preventScroll: true }); }
+  else if (!on && p.parentNode === slot) { MN.casa.replaceWith(p); foco?.focus({ preventScroll: true }); }
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && sdAberta) { fecharSessao(); return; } if (e.key === 'Escape' && document.body.classList.contains('painel-sobre')) { painelSobre(false); return; } if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && painelOn) { e.preventDefault(); $('novo').focus(); } });
 Voz.aoMudar(() => { if (D) pintarFala(); });
@@ -1168,7 +1242,7 @@ $('cfg').onkeydown = e => {
 function pintarCfg() {
   const S = Dados.servidor, on = S.ativo(), c = on ? S.conexao() : null;
   const [cor, t] = !on ? ['', 'servidor desligado'] : c === 'chave' ? ['bad', 'chave recusada'] : c === 'origem' ? ['bad', 'endereço não aceito'] : c === 'ok' ? ['ok', 'servidor ligado'] : c === 'ligando' ? ['at', 'conectando…'] : ['at', 'sem conexão'];
-  $('srv-abrir').classList.toggle('al', cor === 'bad'); $('cfg-dot').className = 'cfg-dot' + (cor ? ' ' + (cor === 'bad' ? 'err' : cor) : ''); $('cfg-sit').textContent = t;
+  $('srv-abrir').classList.toggle('al', cor === 'bad'); $('srv-abrir').setAttribute('aria-label', 'Configurações, ' + t); $('srv-abrir').title = 'Configurações: ' + t; $('cfg-dot').className = 'cfg-dot' + (cor ? ' ' + (cor === 'bad' ? 'err' : cor) : ''); $('cfg-sit').textContent = t;
   $('srv-dot').className = 'cfg-dot' + (cor ? ' ' + (cor === 'bad' ? 'err' : cor) : '');
 }
 $('srv-ver').onclick = () => { const v = $('srv-chave').type === 'password'; $('srv-chave').type = v ? 'text' : 'password'; $('srv-ver').textContent = v ? 'Ocultar' : 'Mostrar'; $('srv-ver').setAttribute('aria-pressed', v); };
