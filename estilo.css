@@ -66,7 +66,7 @@ textarea{resize:vertical}
 .cv-tirar{border:0;background:none;color:var(--muted);font-size:18px;min-width:28px;min-height:28px;cursor:pointer}.cv-dica{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:-4px}.cv-dica .lk{min-height:28px;font-size:13px}.conversa.soltar{outline:2px dashed var(--accent);outline-offset:-4px}
 
 /* concluir frente */
-.fc>.lk.fim{grid-column:1;grid-row:2;justify-self:start;margin:0 0 0 12px;min-height:40px;font-size:13px;font-weight:400}.fc>.et{grid-row:3}.fc>.ff{grid-row:3}
+.fc.sf .fr{grid-column:1;grid-row:1/3}.fa{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end}.fa>.lk.fim{margin:0 auto 0 12px;white-space:nowrap;min-height:40px;font-size:13px;font-weight:400}.fb{display:flex;flex:none;align-items:center}.fb>.est{width:40px}.fb>.sw{width:52px}.fc>.et{grid-row:3}.fc>.ff{grid-row:3}
 .ff{grid-column:1/-1;display:grid;gap:6px;padding:4px 14px 14px;border-top:1px solid var(--line)}.ff label{font-size:14px;font-weight:500;margin-top:6px}.ff textarea{min-height:60px}.ff .aviso{color:var(--warn)}.ff .acts{margin-top:6px;gap:8px}
 .fz{padding:4px 14px 12px}.fz>.fzi:first-child{border-top:0}.fzi{border-top:1px solid var(--line);padding:10px 2px;display:grid;gap:4px}.fzi>b{font-weight:600}
 .fzi dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 12px;font-size:14px}.fzi dt{color:var(--muted)}.fzi dd{margin:0}.fzi .lk{justify-self:start;min-height:32px;font-size:13px}
@@ -225,3 +225,6 @@ body.cel .toast.ok{top:max(10px,env(safe-area-inset-top));bottom:auto}
 body.cel[data-vista=painel] #tiles{order:1}body.cel[data-vista=painel] #s-use{order:2}body.cel[data-vista=painel] #env{order:3}body.cel[data-vista=painel] #frentes{order:4}body.cel[data-vista=painel] #rodape{order:6}body.cel[data-vista=painel] #servidor{order:7}
 body.cel .conversa:not(.aberta){min-width:0;width:auto;right:12px;left:auto}body.cel .conversa:not(.aberta) .cv-seta{display:none}
 }
+/* espaço no fim das listas (Mesa e Painel) para o último item rolar acima da pílula da conversa: pílula (50 px) + a distância dela ao rodapé + 16 px */
+body:has(.conversa:not(.aberta)) main{padding-bottom:88px}
+body.cel:has(.conversa:not(.aberta)) main{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
