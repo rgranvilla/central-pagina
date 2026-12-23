@@ -333,7 +333,7 @@ const Arq = (() => {
   function saude(r) {
     const todas = lista(r.saude, 12).map(obj), com = todas.filter(d => d.nivel !== 'sem_nota'), sem = todas.filter(d => d.nivel === 'sem_nota');
     const f = document.createDocumentFragment(); if (!todas.length) return f;
-    f.append(secao('Saúde por dimensão', 'Quatro níveis, sem nota de zero a dez. Cada nível mostra o que foi medido e a régua usada: quem discordar, discorda da régua.'));
+    f.append(secao('Saúde por dimensão', 'Três níveis: crítico, atenção e saudável, sem nota de zero a dez. "Sem nota" é a dimensão que ainda não foi medida, não um quarto nível. Cada nível mostra o que foi medido e a régua usada: quem discordar, discorda da régua.'));
     const g = el('div', 'aq-sg');
     com.forEach(d => {
       const c = el('div', 'aq-card aq-dim'), h = el('div', 'aq-dh'); h.append(el('b', '', txt(d.nome, 60)), nivel(d.nivel)); c.append(h, el('div', 'muted small', txt(d.o_que, 300)), el('p', 'aq-medida', txt(d.medida, 2000)));
