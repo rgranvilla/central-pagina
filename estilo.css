@@ -441,3 +441,5 @@ body.arq-desk .painel{position:sticky;top:0;width:auto;height:100vh;height:100dv
 @media(max-width:560px){.aq-mb{padding:12px 14px 16px}.aq-mtg{padding:10px 14px 0}.aq-top .btn{width:100%;text-align:center}}
 .aq-t td:first-child{min-width:88px}.aq-sub{margin:0 0 12px}.aq-h+.aq-sub{margin-top:0}.aq-pn>*>.aq-h{margin-bottom:2px}
 @media(max-width:860px){.aq-t td:first-child{min-width:0}}
+/* na tela de entrada não há menu: o cartão fica no centro da janela */
+@media(min-width:1280px){body.entrando main{margin-left:0}}
