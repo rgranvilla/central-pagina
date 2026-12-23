@@ -54,6 +54,7 @@ body:not(.cv-aberta) .pq3-comp{padding-bottom:72px}   /* o botão da Conversa ge
 /* "1 resposta nova" e "Na fila" na lista */
 .pq2-nova{margin-left:auto;border:1px solid var(--ind);background:var(--ind-soft);color:var(--fg);border-radius:999px;padding:0 8px;font-size:11.5px;font-weight:600;white-space:nowrap}
 .pq2-r.fila .pq2-m{--c:var(--muted)}
+.pq2-r .pq2-m{flex-wrap:wrap;row-gap:4px}   /* com a marca "resposta nova" o estado não se parte em duas linhas: a marca desce */
 
 /* com a Conversa geral aberta o leitor (que é um <main>) herdava a margem e o respiro de 536 px da Mesa; a margem da conversa já está no .vpesq */
 body.cv-aberta.pesq-desk main.pq2-leitor{margin:0;padding-right:40px;max-width:980px}
