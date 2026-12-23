@@ -378,7 +378,7 @@ function deskVista() {
   const itens = [...pesqItens(), ...PF.naFila()], grupos = pesqGrupos(itens.filter(pqVisivel)), flat = grupos.flatMap(g => g.l), c = $('pq-grupos');
   if (!flat.some(p => p.k === pqAberta)) pqAberta = flat[0]?.k || null;   // sem escolha (ou a escolhida saiu do filtro): a primeira da lista
   const sel = flat.find(p => p.k === pqAberta), tema = grupos.find(g => g.l.includes(sel))?.n || '';
-  PF.visto(sel);   // abrir a pesquisa é ver as respostas dela: a marca "resposta nova" some
+  if (D.completo !== false) PF.visto(sel);   // abrir a pesquisa é ver as respostas dela: a marca "resposta nova" some (com a carga ainda chegando, a leitura que aparece por ora não conta)
   const sigL = JSON.stringify([pqFiltro, pqAberta, cur, grupos.map(g => [g.n, g.l.map(p => [p.k, p.e, p.em, p.criada, p.titulo, PF.novas(p), p.fila && PF.rotuloFila(p)])])]);
   if (c._sig !== sigL) {   // só redesenha o que mudou: o foco e a posição ficam
     c._sig = sigL; const foco = c.contains(document.activeElement) ? document.activeElement.dataset.k : null;
