@@ -55,7 +55,8 @@ function montar() {
 let assinAnt = null; const mudados = new Set();
 const fila = v => v.sort((a, b) => a.prim < b.prim ? 1 : a.prim > b.prim ? -1 : b.m - a.m);
 const doDia = p => p.s !== 'done' || hoje(p.l[0]?.[0] || p.criado);
-const V = () => P.filter(p => (cur === 'all' || p.j === cur) && (fr ? p.f === fr : soltas(p)) && doDia(p));
+let sessF = null;   // "Ver os cartões dela": só os pedidos de uma sessão
+const V = () => P.filter(p => (cur === 'all' || p.j === cur) && (fr ? p.f === fr : soltas(p)) && doDia(p) && (!sessF || p.de === sessF));
 const nome = k => J.find(x => x.id === k)?.nome || k;
 const primeiroQueEspera = () => V().filter(p => p.s === 'wait').sort((a, b) => b.m - a.m)[0]?.k || null;
 /* em "Todos", mostra o primeiro projeto que tem esse painel */
@@ -442,7 +443,8 @@ function draw() {
   if (painelOn) { const C = B, D3 = el('div'); [...B.children].forEach(s => { if (s.id === 's-queue' || s.id === 's-done') D3.append(s); }); const vaz = !V().some(p => p.s === 'wait'); L.className = vaz ? 'tres dois' : 'tres'; L.replaceChildren(...(vaz ? [el('p', 'nada-espera', 'Nada espera você agora')] : [A]), ...[C, D3].filter(c => c.children.length)); }
   else if (cel.matches) { const at = [...B.children].find(s => s.id === 's-' + aba); L.className = 'cel'; const so = fr ? el('p', 'so', `Mostrando só: ${F.find(f => f.k === fr)?.nome || ''}`) : null; if (so) so.append(btn('lk', 'Mostrar todas', () => setF(null))); L.replaceChildren(...(so ? [so] : []), V().some(p => p.s === 'wait') ? A : el('p', 'nada-espera', 'Nada espera você agora'), abas(), at || el('p', 'muted vazio', 'Nada aqui agora.')); }
   else { L.className = B.children.length ? '' : 'one'; L.replaceChildren(A, ...(B.children.length ? [B] : [])); }
-  equipe(); abaPainel(); barra();
+  if (sessF) { const so = el('p', 'so sf', `Mostrando só os pedidos de ${quem(sessF)}. `); so.append(btn('lk', 'Mostrar todos', () => { sessF = null; draw(); $('projs').querySelector('[aria-pressed=true]')?.focus(); })); L.prepend(so); }
+  equipe(); if (sdAberta) sessao(); abaPainel(); barra();
   mudados.clear();
 }
 function redesenhar() {
@@ -933,17 +935,79 @@ async function voltou() {
   $('msg').textContent = 'Conexão de volta.' + (ent ? ` ${plural(ent, 'envio guardado foi entregue', 'envios guardados foram entregues')}.` : '');
   clearTimeout(timer); timer = setTimeout(() => { $('toast').hidden = true; $('toast').classList.remove('ok'); }, 6000);
 }
-/* Equipe agora: sai dos pedidos em andamento (quem pediu o trabalho, quantos, e o título do mais recente). Sem dado novo. [PREMISSA] `de` é a sessão dona do pedido. */
+/* ---------- Equipe agora e o detalhe da sessão (clique no cartão da pessoa) ----------
+   Só dados que a página já lê: pedidos por `de` (estado/), mensagens (conversa/) e pesquisas (pesquisas/). O servidor não entrega "sinal de vida" nem passos planejados:
+   "última atividade" é o registro mais recente da sessão; "Sem sinal" e a barra de passos ficam de fora. [PREMISSA] `de` é a sessão dona do pedido. */
+let sdAberta = null, sdOrigem = null; const sdExp = new Set();
+const PS = () => P.filter(p => cur === 'all' || p.j === cur);
+const corSessao = d => `var(--f${SESSOES.indexOf(d) % 5 + 1 || 3})`;
+const ESTS = { trab: ['Trabalhando', 'var(--ok)'], esp: ['Esperando você', 'var(--bad)'], par: ['Sem pedido', 'var(--field)'] };
+function sessaoDados(d) {
+  const l = PS().filter(p => (p.de || '') === d), tp = p => p.l[0]?.[0] || p.criado, novo = (a, b) => a < b ? 1 : -1;
+  const wait = l.filter(p => p.s === 'wait').sort((a, b) => a.m - b.m), run = l.filter(p => p.s === 'run').sort((a, b) => a.m - b.m), done = l.filter(p => p.s === 'done');
+  const js = J.filter(j => cur === 'all' || j.id === cur).map(j => j.id);
+  const sinais = [...l.map(tp), ...js.flatMap(j => [...(D.conversa?.[j] || []).filter(([, m]) => m.de === d).map(([, m]) => m.em), ...(D.pesquisas?.[j] || []).filter(([, p]) => p.de === d).map(([, p]) => p.em)])].filter(Boolean);
+  return { d, est: wait.length ? 'esp' : run.length ? 'trab' : 'par', wait, run, feito: done.filter(p => hoje(tp(p))).sort((a, b) => novo(tp(a), tp(b))), ultimoFeito: done.map(tp).sort(novo)[0] || null, ultima: sinais.sort(novo)[0] || null, tp };
+}
 function equipe() {
   const c = $('equipe'); c.hidden = !compacto(); if (!compacto()) return;
-  const g = new Map(); V().filter(p => p.s === 'run').forEach(p => g.set(p.de || '', [...(g.get(p.de || '') || []), p]));
-  const nomes = [...g.keys()].sort((a, b) => Math.min(...g.get(a).map(p => p.m)) - Math.min(...g.get(b).map(p => p.m)));
-  if (!nomes.length) { c.replaceChildren(el('p', 'muted small', 'Ninguém em andamento agora.')); return; }
-  c.replaceChildren(...nomes.slice(0, 6).map((d, i) => {
-    const l = g.get(d), p = l.reduce((x, y) => y.m < x.m ? y : x), x = el('div', 'eq'), s = el('span', 'eq-i', quem(d)[0]), t = el('span', 'eq-t'), f = l.length > 1 ? `${l.length} em andamento · ${p.t}` : p.t;
-    s.style.background = COR(i); t.append(el('b', '', quem(d)), el('span', '', f)); x.title = `${quem(d)}: ${f}`; x.append(s, t); return x;
+  const extra = [...new Set(PS().filter(p => p.de && !SESSOES.includes(p.de) && (p.s === 'run' || p.s === 'wait')).map(p => p.de))], foco = c.contains(document.activeElement) ? document.activeElement.dataset.s : null;
+  c.replaceChildren(...[...SESSOES, ...extra].map(d => {
+    const z = sessaoDados(d), [en] = ESTS[z.est], x = btn('eq', '', () => abrirSessao(d)), s = el('span', 'eq-i', quem(d)[0]), t = el('span', 'eq-t'), pt = el('i', 'eq-d');
+    const f = z.est === 'esp' ? `Espera você · ${z.wait[0].t}` : z.est === 'trab' ? (z.run.length > 1 ? `${z.run.length} em andamento · ` : '') + z.run[0].t : 'Sem trabalho no momento';
+    s.style.background = corSessao(d); pt.style.setProperty('--c', ESTS[z.est][1]); t.append(el('b', '', quem(d)), el('span', '', f));
+    x.dataset.s = d; x.setAttribute('aria-haspopup', 'dialog'); x.setAttribute('aria-pressed', sdAberta === d); x.setAttribute('aria-label', `${quem(d)}, ${en.toLowerCase()}. ${f}`); x.title = `${quem(d)}: ${f}`; x.append(s, t, pt); return x;
   }));
+  if (foco) c.querySelector(`[data-s="${foco}"]`)?.focus({ preventScroll: true });
 }
+function irAoCartao(p) { fecharSessao(false); cur = p.j; fr = null; sessF = null; open = p.k; draw(); const y = $('b' + p.k); if (y) { ir(y); y.focus({ preventScroll: true }); } }
+function sessao(forcar) {
+  const d = sdAberta, z = sessaoDados(d), m = $('sd-mb'), sig = JSON.stringify([z, [...sdExp], Math.floor(Date.now() / 60000)]);
+  if (!forcar && m._sig === sig) return; m._sig = sig;
+  const [en, cor] = ESTS[z.est], av = $('sd-av'), sc = $('sd').querySelector('.cfg-md'), rol = sc.scrollTop, foco = m.contains(document.activeElement) ? document.activeElement.dataset.k || document.activeElement.dataset.f : null;
+  av.textContent = quem(d)[0]; av.style.background = corSessao(d); $('sd-t').textContent = quem(d); $('sd-pt').style.setProperty('--c', cor); $('sd-es').textContent = en; $('sd-es').style.color = z.est === 'esp' ? 'var(--bad)' : z.est === 'trab' ? 'var(--ok)' : 'var(--muted)';
+  $('sd-si').textContent = z.ultima ? `última atividade ${ha(min(z.ultima))}` : '';
+  const sec = (t, cls, ...nos) => { const s = el('section', 'cfg-sc'), h = el('h3', 'cfg-st' + (cls ? ' ' + cls : ''), t); s.append(h, ...nos); return s; }, nos = [];
+  const ag = z.est === 'trab' ? (z.run[0].l[0]?.[1] || z.run[0].t) : z.est === 'esp' ? `Esperando a sua resposta: ${z.wait[0].t}.` : 'Sem nada em andamento. Pode receber um pedido.';
+  nos.push(sec('Agora', '', el('p', 'sd-ag', ag)));
+  if (z.wait.length) nos.push(sec('Esperando você', 'sd-eh', ...z.wait.map(p => { const b = el('div', 'sd-esp'), r = el('div', 'sd-lin'); const rb = btn('btn rd', 'Responder', () => irAoCartao(p)); rb.dataset.f = 'r' + p.k; r.append(el('span', 'muted small', `perguntou ${ha(p.m)}`), rb); b.append(el('p', '', p.q || p.t), r); return b; })));
+  const tr = z.run.length ? z.run.map(p => {
+    const k = p.k, ab = sdExp.has(k), w = el('div', 'sd-tb'), h = btn('sd-tbh', '', () => { if (!sdExp.delete(k)) sdExp.add(k); sessao(true); m.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); });
+    h.dataset.k = k; h.setAttribute('aria-expanded', ab); const t1 = el('span', 'sd-tt'), ch = el('i', 'sd-ch'); t1.append(el('b', '', p.t), ch);
+    h.append(t1, el('span', 'muted small', `começou ${ha(min(p.criado || p.l.at(-1)?.[0]))}`), el('span', 'sd-at', `Agora: ${p.l[0]?.[1] || p.t}`)); w.append(h);
+    if (ab) { const u = el('ul', 'log sd-reg'); p.l.forEach(([e, x]) => { const li = el('li'), t = el('time', '', hh(Date.parse(e))); li.append(t, x); u.append(li); }); w.append(u); }
+    return w;
+  }) : [el('p', 'sd-vz', 'Nada em andamento.' + (z.ultimoFeito ? ` Último trabalho concluído às ${hh(Date.parse(z.ultimoFeito))}.` : ''))];
+  nos.push(sec('Em andamento', '', ...tr));
+  nos.push(sec('Feito hoje', '', ...(z.feito.length ? z.feito.slice(0, 8).map(p => { const r = el('div', 'sd-fe'); r.append(el('span', 'mn', hh(Date.parse(z.tp(p)))), el('span', '', p.t)); return r; }) : [el('p', 'muted', 'Nada concluído hoje.')])));
+  const ac = el('section', 'cfg-sc sd-ac');
+  if (SESSOES.includes(d)) ac.append(btn('btn go', 'Abrir a conversa com ela', () => { fecharSessao(false); cvDestino = d; if (!cvAberta) { cvAberta = true; localStorage.setItem(CV_ABERTA, '1'); } rolar = true; conversa(); $('cv-texto')?.focus({ preventScroll: true }); }));
+  ac.append(btn('btn', 'Ver os cartões dela', () => { fecharSessao(false); sessF = d; draw(); document.querySelector('.so.sf .lk')?.focus({ preventScroll: true }); }));
+  [...ac.children].forEach((b, i) => { b.dataset.f = 'ac' + i; });
+  nos.push(ac); m.replaceChildren(...nos); sc.scrollTop = rol; sdQuebra();
+  if (foco) { const y = [...m.querySelectorAll('[data-k],[data-f]')].find(x => (x.dataset.k || x.dataset.f) === foco); (y || $('sd-fechar')).focus({ preventScroll: true }); }
+}
+/* o ponto do meio separa o estado da última atividade; se a última atividade quebrar de linha, o ponto some (nunca começa a linha de baixo) */
+function sdQuebra() { const sp = $('sd-sp'), si = $('sd-si'), es = $('sd-es'); sp.hidden = !si.textContent; if (sp.hidden || $('sd').hidden) return; if (si.offsetTop > es.offsetTop + 2) sp.hidden = true; }
+addEventListener('resize', () => { if (sdAberta) sdQuebra(); });
+function abrirSessao(d) {
+  if (sdAberta) return; sdOrigem = document.activeElement; sdAberta = d; $('sd').hidden = false; document.body.classList.add('sd-aberta'); FUNDO().forEach(e => { if (e) e.inert = true; });
+  sessao(true); $('sd').querySelector('.cfg-md').scrollTop = 0; sdQuebra(); $('sd-fechar').focus(); equipe();
+}
+function fecharSessao(voltar = true) {
+  if (!sdAberta) return; const d = sdAberta, o = sdOrigem; sdAberta = null; sdOrigem = null; $('sd').hidden = true; document.body.classList.remove('sd-aberta'); FUNDO().forEach(e => { if (e) e.inert = false; }); equipe();
+  if (voltar) (document.querySelector(`#equipe [data-s="${d}"]`) || (o && document.contains(o) && o))?.focus({ preventScroll: true });
+}
+$('sd-fechar').onclick = () => fecharSessao();
+let sdDown = false; $('sd').onpointerdown = e => { sdDown = e.target === $('sd'); };
+$('sd').onclick = e => { if (e.target === $('sd') && sdDown) fecharSessao(); sdDown = false; };
+$('sd').onkeydown = e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fecharSessao(); return; }
+  if (e.key !== 'Tab') return;
+  const l = [...$('sd').querySelectorAll('button,a[href],[tabindex]')].filter(x => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+  if (!l.length) return; const p = l[0], u = l.at(-1);
+  if (e.shiftKey && document.activeElement === p) { e.preventDefault(); u.focus(); } else if (!e.shiftKey && document.activeElement === u) { e.preventDefault(); p.focus(); }
+};
 function mostrar(dentro) { $('fora').hidden = true; document.body.classList.remove('fora'); if (!dentro) { fecharCfg(false); entReset(); } porta(!dentro); $('esqueleto').hidden = true; $('app').hidden = $('ask').hidden = !dentro; $('fab').hidden = !dentro || cel.matches; dentroAgora = dentro; acomodar(); barra(); }
 /* painel da esquerda (a partir de 1280 px): os mesmos blocos, com os mesmos ids, são levados para dentro dele; abaixo disso voltam ao lugar */
 function acomodar() {
@@ -1065,7 +1129,7 @@ function menuLugar(on) {
   if (on && p.parentNode !== slot) { MN.casa = document.createComment('painel'); p.before(MN.casa); slot.append(p); foco?.focus({ preventScroll: true }); }
   else if (!on && p.parentNode === slot) { MN.casa.replaceWith(p); foco?.focus({ preventScroll: true }); }
 }
-addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('painel-sobre')) { painelSobre(false); return; } if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && painelOn) { e.preventDefault(); $('novo').focus(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && sdAberta) { fecharSessao(); return; } if (e.key === 'Escape' && document.body.classList.contains('painel-sobre')) { painelSobre(false); return; } if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && painelOn) { e.preventDefault(); $('novo').focus(); } });
 Voz.aoMudar(() => { if (D) pintarFala(); });
 assim.addEventListener('change', () => { if (assim.matches) painelSobre(false); abaPainel(); });
 larga.addEventListener('change', () => { acomodar(); if (D && dentroAgora) draw(); });
