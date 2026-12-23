@@ -430,7 +430,7 @@ function falas(j) {
     .filter(m => depoisDe(m, ate)).sort((a, b) => a.ord < b.ord ? -1 : 1);
 }
 /* faixa da fila de falas: no alto da conversa aberta; recolhida, o botão do canto diz quem está falando. O download das vozes vem para cá. */
-function salvarVozProg() { const z = $('voz-prog'), c = $('conversa'); if (z && c.contains(z)) ($('voz-bloco') || $('estado').parentNode).append(z); }
+function salvarVozProg() { const z = $('voz-prog'), c = $('conversa'); if (z && c.contains(z)) $('voz-bloco').append(z); }
 function pintarFala() {
   salvarVozProg(); const c = $('conversa'), s = Voz.fala(), ativo = s.on && (s.tocando || s.esperando || s.baixando !== null || s.preparando);
   c.querySelector('.cv-fala')?.remove(); c.querySelector('.cv-quem')?.remove();
@@ -454,7 +454,7 @@ function pintarFala() {
   lugarVozProg();
 }
 function lugarVozProg() {
-  const z = $('voz-prog'), f = $('conversa').querySelector('.cv-fala'), alvo = !painelOn ? $('estado').parentNode : f || $('voz-bloco'), h = document.querySelector('header');
+  const z = $('voz-prog'), f = $('conversa').querySelector('.cv-fala'), alvo = f || $('voz-bloco'), h = document.querySelector('header');
   z.classList.toggle('faixa-voz', !painelOn && cel.matches);   // celular: faixa de uma linha abaixo do cabeçalho
   if (!painelOn && cel.matches && h) { if (z.previousElementSibling !== h) h.after(z); return; }
   if (alvo && z.parentNode !== alvo) alvo.append(z);
@@ -674,8 +674,8 @@ const Voz = (() => {
     ouvir(prontos); tocar();
   }
   function botao() {
-    const b = $('voz'); b.hidden = false;
-    b.textContent = textoVoz(on); b.setAttribute('aria-pressed', on); blocoVoz();
+    const b = $('voz'); b.hidden = false; $('voz-bloco').hidden = false;
+    b.textContent = textoVoz(on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-checked', on); blocoVoz();
     b.title = on ? 'Fala em voz alta cada mensagem do Ravel e da Satie e cada pergunta nova. Clique para desligar.' : 'Fala em voz alta cada mensagem das sessões (Ravel, Satie, Poulenc e Debussy têm vozes próprias). Vale enquanto a página estiver aberta. Na primeira vez baixa os modelos de voz.';
   }
   /* progresso do download dos modelos: só aparece enquanto baixa (primeira vez neste aparelho) ou prepara a primeira frase */
@@ -739,10 +739,7 @@ const guardados = () => Dados.saida().filter(i => !i.foi && !i.recusado && !i.co
 /* cancelar tira da fila sem contar como entregue */
 const cancelar = id => { filaVista.delete(id); Dados.descartar(id); };
 const recusados = () => Dados.saida().filter(i => i.recusado && !i.copiado);
-function abrirServidor(foco) {
-  const f = $('servidor'); if (f.hidden) $('srv-abrir').click();
-  if (foco) { $('srv-chave').focus(); f.scrollIntoView({ block: 'center' }); }
-}
+function abrirServidor(foco) { abrirCfg(foco); }
 function verRecusada() {
   if (!cvAberta) { cvAberta = true; localStorage.setItem(CV_ABERTA, '1'); rolar = true; conversa(); }
   const m = document.querySelector('.cv-m.rec'); if (m) { m.scrollIntoView({ block: 'center' }); m.classList.add('acende'); m.tabIndex = -1; m.focus({ preventScroll: true }); }
@@ -792,6 +789,7 @@ function linhaEstado() {
   return { t: estadoTexto, falha: estadoFalha };
 }
 function pintarEstado() {
+  pintarCfg();
   const e = $('estado'), l = linhaEstado();
   e.textContent = l.t; e.title = l.dica || ''; e.classList.toggle('falha', !!l.falha); e.classList.toggle('aviso', !!l.aviso); e.classList.toggle('ao-vivo', !!l.vivo);
   const f = faixaAtual(), z = $('faixa');
@@ -831,7 +829,7 @@ function equipe() {
     s.style.background = COR(i); t.append(el('b', '', quem(d)), el('span', '', f)); x.title = `${quem(d)}: ${f}`; x.append(s, t); return x;
   }));
 }
-function mostrar(dentro) { $('fora').hidden = true; document.body.classList.remove('fora'); if (!dentro) entReset(); porta(!dentro); $('esqueleto').hidden = true; $('app').hidden = $('ask').hidden = !dentro; $('fab').hidden = !dentro || cel.matches; dentroAgora = dentro; acomodar(); barra(); }
+function mostrar(dentro) { $('fora').hidden = true; document.body.classList.remove('fora'); if (!dentro) { fecharCfg(false); entReset(); } porta(!dentro); $('esqueleto').hidden = true; $('app').hidden = $('ask').hidden = !dentro; $('fab').hidden = !dentro || cel.matches; dentroAgora = dentro; acomodar(); barra(); }
 /* painel da esquerda (a partir de 1280 px): os mesmos blocos, com os mesmos ids, são levados para dentro dele; abaixo disso voltam ao lugar */
 function acomodar() {
   const p = $('painel'), quer = larga.matches && dentroAgora; p.hidden = !quer;
@@ -839,8 +837,8 @@ function acomodar() {
   const ph = quer ? 'O que você precisa? Peça algo' : ''; if (ph) $('novo').placeholder = ph; else $('novo').removeAttribute('placeholder');
   if (quer) {
     $('equipe').before(levar('projs'));   // os botões de projeto sobem para o cabeçalho
-    p.replaceChildren(painelNav(), ...['tiles', 'env', 'frentes', 'voz-bloco', 'rodape', 'servidor'].flatMap(id => id === 'voz-bloco' ? [vozBloco()] : [levar(id)]));
-  } else { $('equipe').hidden = true; while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } const v = [$('voz'), $('voz-prog')]; $('voz-bloco')?.remove(); $('estado').parentNode.append(...v); p.replaceChildren(); }
+    p.replaceChildren(painelNav(), ...['tiles', 'env', 'frentes', 'rodape'].map(levar));
+  } else { $('equipe').hidden = true; while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } p.replaceChildren(); }
   if (!$('voz').hidden) vozRetexto();
 }
 /* com a conversa aberta, o painel sai de cena e fica uma aba na borda; clicar traz o painel por cima, com sombra */
@@ -874,9 +872,8 @@ document.addEventListener('touchstart', e => { arr = cel.matches && cvAberta && 
 document.addEventListener('touchend', e => { if (arr != null && e.changedTouches[0].clientY - arr > 70) $('cv-tit').click(); arr = null; }, { passive: true });
 cel.addEventListener('change', () => { barra(); $('fab').hidden = !dentroAgora || cel.matches; if (D && dentroAgora) draw(); });
 function levar(id) { const n = $(id), m = document.createComment(id); n.replaceWith(m); lugares.push([n, m]); return n; }
-function textoVoz(on) { return painelOn ? (on ? 'ligada' : 'desligada') : on ? 'Voz ligada' : 'Ligar a voz'; }
-function vozBloco() { const d = el('div', 'p-voz'), l = el('div', 'p-voz-l'); d.id = 'voz-bloco'; l.append(el('span', '', 'Voz'), $('voz')); d.append(l, $('voz-prog')); return d; }
-function vozRetexto() { const b = $('voz'); b.textContent = textoVoz(b.getAttribute('aria-pressed') === 'true'); b.title = painelOn ? 'Voz: ' + b.textContent + '. Toque para ' + (b.getAttribute('aria-pressed') === 'true' ? 'desligar' : 'ligar') + '.' : ''; }
+function textoVoz(on) { return on ? 'Ligada' : 'Desligada'; }   // o texto é só para leitor de tela: o botão é uma chave liga/desliga
+function vozRetexto() { const b = $('voz'); b.textContent = textoVoz(b.getAttribute('aria-pressed') === 'true'); }
 function painelNav() {
   const n = el('div', 'p-nav'); n.setAttribute('role', 'group'); n.setAttribute('aria-label', 'Seção');
   const m = btn('', 'Mesa', () => { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); }), q = btn('', 'Pesquisas', () => { const e = $('s-pesq'); if (e && !e.hidden) ir(e); });
@@ -927,7 +924,7 @@ async function ler(forcar) {
    e abrir "Servidor da Central" (o rodapé fica à mostra, o resto do app não). */
 function foraDoAr(recusa) {
   $('esqueleto').hidden = true; porta(false); $('fora').hidden = false; $('app').hidden = false; document.body.classList.add('fora');
-  $('fora-txt').textContent = recusa === 'origem' ? 'O servidor da Central não aceita o endereço desta página. Abra a Central pelo endereço do servidor.' : recusa ? 'O servidor da Central não aceitou a chave. Troque a chave em "Servidor da Central", mais abaixo.' : 'O servidor da Central está fora do ar. Tentando de novo…';
+  $('fora-txt').textContent = recusa === 'origem' ? 'O servidor da Central não aceita o endereço desta página. Abra a Central pelo endereço do servidor.' : recusa ? 'O servidor da Central não aceitou a chave. Troque a chave em Configurações.' : 'O servidor da Central está fora do ar. Tentando de novo…';
   $('fora-tentar').hidden = recusa;
 }
 $('fora-tentar').onclick = () => { $('fora-txt').textContent = 'Tentando agora…'; Dados.servidor.tentar(); ler(true); };
@@ -952,6 +949,7 @@ Dados.servidor.aoConexao(c => {
   if (conexaoAntes === 'ok' && c !== 'ok') { okAte = Date.now(); quedaDesde = okAte; }
   if (c === 'ok') { quedaDesde = 0; if (conexaoAntes !== 'ok') Dados.enviar(); }
   if (c === 'ligando') { ligandoDesde = Date.now(); quedaDesde = 0; okAte = 0; }
+  if (c === 'chave' && conexaoAntes !== 'chave' && $('porta').hidden) abrirCfg(true);   // a chave foi recusada: a janela abre sozinha, no campo da chave
   conexaoAntes = c; pintarEstado();
 });
 function situacaoServidor() {
@@ -959,13 +957,45 @@ function situacaoServidor() {
   $('srv-sit').textContent = on ? `Ligado desde ${hh(Date.parse(S.desde()) || Date.now())}` : 'Desligado: a página lê do GitHub';
   $('srv-sit').title = on ? S.endereco() : '';
   $('srv-desligar').hidden = !on; $('srv-chave').placeholder = on ? 'Guardada neste aparelho' : '';
+  $('srv-ms').textContent = on && S.testeMs() ? `respondeu em ${S.testeMs()} ms` : ''; pintarCfg();
   $('srv-end').placeholder = S.mesmaOrigem() ? 'Esta mesma origem (' + new URL(S.mesmaOrigem()).host + ')' : 'https://central.devtrails.com.br';
 }
-const fecharServidor = () => { $('servidor').hidden = true; $('srv-abrir').setAttribute('aria-expanded', 'false'); };
-$('srv-abrir').onclick = () => {
-  const f = $('servidor'); f.hidden = !f.hidden; $('srv-abrir').setAttribute('aria-expanded', !f.hidden);
-  if (!f.hidden) { $('srv-end').value = localStorage.getItem('central.servidor.endereco') || ''; $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor(); $(Dados.servidor.mesmaOrigem() ? 'srv-chave' : 'srv-end').focus(); }
+/* ---------- janela de Configurações: voz, servidor da Central e este aparelho ---------- */
+let cfgOrigem = null;
+const FUNDO = () => [document.querySelector('main'), $('conversa'), $('fab'), $('bbar'), $('faixa')];   // o que fica parado (inert) enquanto a janela está aberta
+const cfgAberta = () => !$('cfg').hidden;
+function abrirCfg(foco) {
+  if (!cfgAberta()) {
+    cfgOrigem = document.activeElement; $('cfg').hidden = false; document.body.classList.add('cfg-aberta'); FUNDO().forEach(e => { if (e) e.inert = true; });
+    $('srv-abrir').setAttribute('aria-expanded', 'true'); $('srv-end').value = localStorage.getItem('central.servidor.endereco') || ''; $('srv-chave').value = ''; $('srv-msg').textContent = ''; $('sair-conf').hidden = true; situacaoServidor();
+  }
+  $('cfg-fechar').focus();   // o foco começa sempre no Fechar: nada de teclado levantando sem ninguém pedir
+}
+function fecharCfg(voltar = true) {
+  if (!cfgAberta()) return;
+  $('cfg').hidden = true; document.body.classList.remove('cfg-aberta'); FUNDO().forEach(e => { if (e) e.inert = false; }); $('srv-abrir').setAttribute('aria-expanded', 'false');
+  const o = cfgOrigem; cfgOrigem = null;
+  if (voltar) { const x = o && o !== document.body && document.contains(o) && o.getClientRects().length ? o : $('srv-abrir'); x.focus({ preventScroll: true }); }
+}
+$('srv-abrir').onclick = () => abrirCfg(false);
+$('cfg-fechar').onclick = () => fecharCfg();
+let fundoDown = false;
+$('cfg').onpointerdown = e => { fundoDown = e.target === $('cfg'); };
+$('cfg').onclick = e => { if (e.target === $('cfg') && fundoDown) fecharCfg(); fundoDown = false; };
+$('cfg').onkeydown = e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fecharCfg(); return; }
+  if (e.key !== 'Tab') return;
+  const l = [...$('cfg').querySelectorAll('button,input,select,a[href],[tabindex]')].filter(x => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+  if (!l.length) return; const p = l[0], u = l.at(-1);
+  if (e.shiftKey && document.activeElement === p) { e.preventDefault(); u.focus(); } else if (!e.shiftKey && document.activeElement === u) { e.preventDefault(); p.focus(); }
 };
+/* a linha única no painel: ponto e situação do servidor; vermelha, com o motivo, quando há problema */
+function pintarCfg() {
+  const S = Dados.servidor, on = S.ativo(), c = on ? S.conexao() : null;
+  const [cor, t] = !on ? ['', 'servidor desligado'] : c === 'chave' ? ['bad', 'chave recusada'] : c === 'origem' ? ['bad', 'endereço não aceito'] : c === 'ok' ? ['ok', 'servidor ligado'] : c === 'ligando' ? ['at', 'conectando…'] : ['at', 'sem conexão'];
+  $('srv-abrir').classList.toggle('al', cor === 'bad'); $('cfg-dot').className = 'cfg-dot' + (cor ? ' ' + (cor === 'bad' ? 'err' : cor) : ''); $('cfg-sit').textContent = t;
+  $('srv-dot').className = 'cfg-dot' + (cor ? ' ' + (cor === 'bad' ? 'err' : cor) : '');
+}
 $('srv-ver').onclick = () => { const v = $('srv-chave').type === 'password'; $('srv-chave').type = v ? 'text' : 'password'; $('srv-ver').textContent = v ? 'Ocultar' : 'Mostrar'; $('srv-ver').setAttribute('aria-pressed', v); };
 $('servidor').onsubmit = async e => {
   e.preventDefault();
@@ -978,7 +1008,7 @@ $('servidor').onsubmit = async e => {
 };
 $('srv-desligar').onclick = () => {
   Dados.servidor.esquecer(); $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor();
-  if (!Dados.temAcesso()) { D = null; fecharServidor(); mostrar(false); entMsg('info', '', 'Servidor desligado neste aparelho. Informe a chave da Central para voltar.'); estado('Servidor desligado. Informe a chave da Central para continuar.'); return; }   // sem chave do GitHub não há de onde ler: pede a chave
+  if (!Dados.temAcesso()) { D = null; fecharCfg(false); mostrar(false); entMsg('info', '', 'Servidor desligado neste aparelho. Informe a chave da Central para voltar.'); estado('Servidor desligado. Informe a chave da Central para continuar.'); return; }   // sem chave do GitHub não há de onde ler: pede a chave
   pintarEstado(); ler(true); dizer('Servidor desligado. A página volta a usar só o GitHub.');
 };
 /* resposta que ficou na fila: antes de gravar, confere se outra sessão mexeu no cartão enquanto ela esperava */
@@ -1060,9 +1090,11 @@ $('entrar').onsubmit = e => {
   if (!v) { resMsg('Falta a chave.', 'Cole a chave de acesso do GitHub.'); $('chave').focus(); return; }
   localStorage.setItem(Dados.CHAVE, v); $('chave').value = ''; iniciar();
 };
-$('sair').onclick = async () => {
+$('sair').onclick = () => { $('sair-conf').hidden = false; $('sair-sim').focus({ preventScroll: true }); $('sair-conf').scrollIntoView({ block: 'end' }); };   // a confirmação aparece inteira, com os dois botões
+$('sair-nao').onclick = () => { $('sair-conf').hidden = true; $('sair').focus(); };
+$('sair-sim').onclick = async () => {
   await Dados.enviar(true);
-  if (Dados.saida().some(i => !i.foi)) { dizer('Há resposta ainda não enviada. Tente de novo com conexão.'); return; }
+  if (Dados.saida().some(i => !i.foi)) { $('sair-conf').hidden = true; dizer('Há resposta ainda não enviada. Tente de novo com conexão.'); $('sair').focus(); return; }
   localStorage.removeItem(Dados.CHAVE); Dados.servidor.esquecer(); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0, lidoEm: 0 }); mostrar(false); entMsg('info', '', 'Chave esquecida neste aparelho.'); estado('Chave esquecida neste aparelho.');
 };
 /* a cada segundo: refaz a contagem da faixa e tenta ler quando a hora da próxima tentativa chega.
