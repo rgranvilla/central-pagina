@@ -58,7 +58,7 @@ const doDia = p => p.s !== 'done' || hoje(p.l[0]?.[0] || p.criado);
 let sessF = null;   // "Ver os cartões dela": só os pedidos de uma sessão
 const V = () => P.filter(p => (cur === 'all' || p.j === cur) && (fr ? p.f === fr : soltas(p)) && doDia(p) && (!sessF || p.de === sessF));
 const nome = k => J.find(x => x.id === k)?.nome || k;
-const primeiroQueEspera = () => V().filter(p => p.s === 'wait').sort((a, b) => b.m - a.m)[0]?.k || null;
+const primeiroQueEspera = () => V().filter(p => p.s === 'wait' && !recolhidos.has(p.k)).sort((a, b) => b.m - a.m)[0]?.k || null;
 /* em "Todos", mostra o primeiro projeto que tem esse painel */
 const painel = q => { const j = cur === 'all' ? J.find(x => D.painel[x.id]?.[q]) : J.find(x => x.id === cur && D.painel[cur]?.[q]); return j && { ...D.painel[j.id][q], j: j.id }; };
 
@@ -86,8 +86,11 @@ function criar(t, j, origem) {
 
 /* ---------- pedido ---------- */
 const RC = { pend: 'Enviando em instantes', falha: 'Guardada neste aparelho: sai quando a conexão voltar.', sent: 'Enviada, ainda não lida', read: 'Lida pela IA' };
+/* cartão que espera o dono abre sozinho; o que ele recolher fica recolhido neste aparelho até ele abrir de novo */
+const RECOLHIDOS = 'central.recolhidos', recolhidos = new Set((() => { try { return JSON.parse(localStorage.getItem(RECOLHIDOS)) || []; } catch { return []; } })());
+const guardarRecolhidos = () => { try { localStorage.setItem(RECOLHIDOS, JSON.stringify([...recolhidos].slice(-200))); } catch {} };
 function item(p) {
-  const w = el('div', 'cartao' + (p.s === 'wait' ? ' espera' : '')), ab = open === p.k || (compacto() && p.s === 'wait'), b = btn('row', '', () => { open = ab ? null : p.k; draw(); $('b' + p.k).focus(); }), t = el('b'), f = F.find(x => x.k === p.f);
+  const w = el('div', 'cartao' + (p.s === 'wait' ? ' espera' : '')), ab = open === p.k || (compacto() && p.s === 'wait' && !recolhidos.has(p.k)), b = btn('row', '', () => { if (p.s === 'wait') { ab ? recolhidos.add(p.k) : recolhidos.delete(p.k); guardarRecolhidos(); } open = ab ? null : p.k; draw(); $('b' + p.k).focus(); }), t = el('b'), f = F.find(x => x.k === p.f);
   t.append(p.t); b.id = 'b' + p.k; b.setAttribute('aria-expanded', ab); if (mudados.has(p.k)) b.classList.add('acende');
   const tg = compacto() ? el('span', 'tags') : t;
   const cf = Dados.saida().find(i => i.conflito && i.projeto === p.j && i.evento.pedido === p.id);

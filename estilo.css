@@ -159,7 +159,7 @@ header>#projs{grid-column:2;grid-row:1;justify-self:end;max-width:460px;min-widt
 #lists.tres{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}#lists.tres>div{gap:22px}
 #lists .panel{background:none;border:0;border-radius:0;overflow:visible;display:grid;gap:10px}#lists .panel>*+*{border-top:0}
 #lists .hot .panel .cartao{border-color:var(--warn)}
-.cartao{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}.cartao .row{border-radius:13px}.cartao.espera .row .n::after{display:none}
+.cartao{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}.cartao .row{border-radius:13px}
 .cartao .opts{display:flex;flex-wrap:wrap}.cartao .opts .btn{min-height:44px;font-weight:600}
 .cartao .open{padding-top:2px}
 .cartao .stuck{background:var(--warn-soft);color:var(--warn)}
