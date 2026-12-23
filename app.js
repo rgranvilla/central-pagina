@@ -302,17 +302,24 @@ function indicadores() {
 const regAbertos = new Set(), pesqAbertas = new Set(), topFechados = new Set();
 const diaHora = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const SP = { wait: ['wait', 'Espera você'], run: ['run', 'Em andamento'], done: ['done', 'Concluída'] };
-function pesquisas() {
-  const c = $('s-pesq'), v = J.filter(j => cur === 'all' || j.id === cur).flatMap(j => (D.pesquisas?.[j.id] || []).map(([id, p]) => {
+/* a lista das pesquisas, a mesma para a seção da Mesa e para a tela de Pesquisas do computador */
+function pesqItens() {
+  return J.filter(j => cur === 'all' || j.id === cur).flatMap(j => (D.pesquisas?.[j.id] || []).map(([id, p]) => {
     const ped = p.pedido && P.find(x => x.k === `${j.id}/${p.pedido}` && x.s === 'wait');
     return { ...p, k: `${j.id}/${id}`, j: j.id, ped, e: ped ? 'wait' : p.s === 'concluida' ? 'done' : 'run', tk: `${j.id}/${p.topico || ''}` };
   }));
-  c.hidden = !v.length; if (!v.length) return;
+}
+function pesqGrupos(v) {   // por tema; a que espera você sobe, no tema e na lista inteira
   const ordem = { wait: 0, run: 1, done: 2 }, conta = (l, e) => l.filter(p => p.e === e).length;
-  const grupos = [...new Set(v.map(p => p.tk))].map(tk => {
+  return [...new Set(v.map(p => p.tk))].map(tk => {
     const l = v.filter(p => p.tk === tk).sort((a, b) => ordem[a.e] - ordem[b.e] || (a.em < b.em ? 1 : -1)), [j, id] = tk.split('/');
     return { tk, l, n: (D.topicos?.[j] || []).find(t => t.id === id)?.nome || (id ? id : 'Sem tópico'), j };
   }).sort((a, b) => (conta(b.l, 'wait') > 0) - (conta(a.l, 'wait') > 0) || (a.l[0].em < b.l[0].em ? 1 : -1));
+}
+function pesquisas() {
+  const c = $('s-pesq'), v = pesqItens(), conta = (l, e) => l.filter(p => p.e === e).length;
+  c.hidden = !v.length || larga.matches; if (c.hidden) return;   // a partir de 1280 px a leitura é a tela de Pesquisas; abaixo disso a seção segue aqui
+  const grupos = pesqGrupos(v);
   const caixa = el('div', 'pq-g');
   grupos.forEach(g => {
     const t = el('details', 'panel pq-t'), s = el('summary'), b = el('b', '', g.n + (cur === 'all' && J.length > 1 ? ' · ' + nome(g.j) : '')), r = el('span', 'muted small');
@@ -336,9 +343,96 @@ function pesquisas() {
   c.replaceChildren(el('h2', '', 'Pesquisas'), caixa);
 }
 
+/* ---------- Pesquisas no computador (a partir de 1280 px): trilho, lista por tema e, nas próximas etapas, o leitor ----------
+   Mesma massa de dados da seção da Mesa; nenhum campo novo. Fica na mesma página: #pesquisas no endereço liga a tela. */
+const quandoCurto = iso => !iso ? '' : hoje(iso) ? 'hoje' : new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+let deskV = location.hash === '#pesquisas' ? 'pesq' : 'mesa';
+function irDesk(v, foco) {
+  deskV = v; history.replaceState(null, '', v === 'pesq' ? '#pesquisas' : location.pathname + location.search); scrollTo({ top: 0 });
+  deskVista(); if (foco) foco();
+}
+let pqFiltro = 'todas', pqAberta = null; const pqResp = {};   // pqResp: a resposta dada aqui a uma pesquisa (opção, pergunta e opções do cartão), para mostrar a confirmação depois que o cartão sai da Mesa
+const pqVisivel = p => pqFiltro === 'todas' || (p.k === pqAberta && !!pqResp[p.k]) || (pqFiltro === 'decidir' ? p.e === 'wait' : p.e === 'run');
+function deskVista() {
+  const on = !!D && larga.matches && dentroAgora && deskV === 'pesq', v = $('v-pesq');
+  document.body.classList.toggle('pesq-desk', on); v.hidden = !on; if (!on) return;
+  const n = V().filter(p => p.s === 'wait').length, m = $('tr-mesa');
+  m.setAttribute('aria-label', n ? `Mesa, ${n} ${n > 1 ? 'esperam' : 'espera'}` : 'Mesa'); m.title = m.getAttribute('aria-label'); $('tr-mesa-n').hidden = !n;
+  document.querySelectorAll('.pq2-f').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === pqFiltro));
+  const itens = pesqItens(), grupos = pesqGrupos(itens.filter(pqVisivel)), flat = grupos.flatMap(g => g.l), c = $('pq-grupos');
+  if (!flat.some(p => p.k === pqAberta)) pqAberta = flat[0]?.k || null;   // sem escolha (ou a escolhida saiu do filtro): a primeira da lista
+  const sel = flat.find(p => p.k === pqAberta), tema = grupos.find(g => g.l.includes(sel))?.n || '';
+  const sigL = JSON.stringify([pqFiltro, pqAberta, cur, grupos.map(g => [g.n, g.l.map(p => [p.k, p.e, p.em, p.criada, p.titulo])])]);
+  if (c._sig !== sigL) {   // só redesenha o que mudou: o foco e a posição ficam
+    c._sig = sigL; const foco = c.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+    c.replaceChildren(...(!itens.length ? [el('p', 'muted vazio', 'Nenhuma pesquisa ainda.')] : !flat.length ? [el('p', 'muted vazio', 'Nenhuma pesquisa neste filtro.')] : grupos.map(g => {
+      const caixa = el('section', 'pq2-g'), ul = el('ul', 'pq2-u'); caixa.setAttribute('aria-label', g.n);
+      caixa.append(el('div', 'pq2-n', g.n + (cur === 'all' && J.length > 1 ? ' · ' + nome(g.j) : '')));
+      g.l.forEach(p => {
+        const li = el('li'), b = btn('pq2-r ' + p.e, '', () => { pqAberta = p.k; deskVista(); }), m = el('span', 'pq2-m'), q = quandoCurto(p.em || p.criada);
+        b.dataset.k = p.k; if (p.k === pqAberta) b.setAttribute('aria-current', 'true');
+        m.append(el('i'), `${SP[p.e][1]}${q ? ' · ' + q : ''}`); b.append(el('span', 'pq2-t', p.titulo), m); li.append(b); ul.append(li);
+      });
+      caixa.append(ul); return caixa;
+    })));
+    if (foco) c.querySelector(`[data-k="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
+  }
+  pqLeitor(sel, tema);
+}
+/* a decisão da pesquisa que espera o dono: a pergunta e as opções vêm do cartão da Mesa (o pedido ligado); responder usa o mesmo caminho da Mesa (responder → agir) e o cartão sai de lá */
+function pqDecisao(p, card) {
+  const ped = p.ped, resp = pqResp[p.k]; if (!ped && !resp) return null;
+  const q = ped ? (ped.q || ped.t) : resp.q, opcoes = ped ? ped.o || [] : resp.o, esc = resp?.r;
+  const s = el('section', 'pq2-dec'), top = el('div', 'pq2-dec-t'), h = el('h2', '', `Decisão sua: ${q}`), ns = 'http://www.w3.org/2000/svg', ic = document.createElementNS(ns, 'svg');
+  h.id = 'pq-dec-h'; s.setAttribute('aria-labelledby', 'pq-dec-h');
+  ic.setAttribute('width', 18); ic.setAttribute('height', 18); ic.setAttribute('viewBox', '0 0 24 24'); ic.setAttribute('fill', 'none'); ic.setAttribute('stroke', 'currentColor'); ic.setAttribute('stroke-width', 2); ic.setAttribute('aria-hidden', 'true');
+  const c1 = document.createElementNS(ns, 'circle'), c2 = document.createElementNS(ns, 'path'); c1.setAttribute('cx', 12); c1.setAttribute('cy', 12); c1.setAttribute('r', 9); c2.setAttribute('d', 'M12 7v6M12 17h.01'); ic.append(c1, c2);
+  const lk = btn('lk', 'Está na Mesa', () => {
+    const k = `${p.j}/${p.pedido}`; cur = p.j; fr = null; open = k; irDesk('mesa'); draw();
+    const y = $('b' + k); if (y) { ir(y); y.focus({ preventScroll: true }); }
+  }); lk.title = 'Abre o cartão desta pergunta na Mesa.';
+  const enviada = !!resp && card?.rc !== 'pend' && card?.rc !== 'falha';   // enviada: o cartão saiu da Mesa e o link some; nos 10 s de desfazer ele fica
+  top.append(ic, h); if (!enviada) top.append(lk); s.append(top);
+  if (opcoes.length) {
+    const o = el('div', 'pq2-ops');
+    opcoes.forEach(({ r, c }) => {
+      const b = btn('pq2-op', '', () => { pqResp[p.k] = { r, q, o: opcoes }; responder(ped, r); $('pq-conf')?.focus({ preventScroll: true }); });
+      b.append(r); if (c) b.append(el('small', '', c));
+      if (resp) { b.disabled = true; b.setAttribute('aria-pressed', r === esc); }
+      o.append(b);
+    });
+    s.append(o);
+  } else s.append(el('p', 'muted small', 'Esta pergunta se responde na Mesa.'));
+  if (resp) {
+    const rc = card?.rc, t = rc === 'falha' ? RC.falha : rc === 'pend' ? `Enviando a resposta ao Poulenc: ${esc}. Dá para desfazer pelo aviso.` : `Resposta enviada ao Poulenc: ${esc}. O cartão sai da Mesa.`;
+    const m = el('div', 'pq2-conf', t); m.id = 'pq-conf'; m.tabIndex = -1; m.setAttribute('role', 'status'); s.append(m);
+  }
+  return s;
+}
+function pqLeitor(p, tema) {
+  const c = $('pq-leitor'), card = p && p.pedido ? P.find(x => x.k === `${p.j}/${p.pedido}`) : null, sig = JSON.stringify([p, tema, p && pqResp[p.k], card?.rc, card?.s]);
+  if (c._sig === sig) return; c._sig = sig;
+  if (!p) { c.replaceChildren(el('p', 'muted', 'Nenhuma pesquisa para ler.')); return; }
+  if (p.ped) delete pqResp[p.k];   // o cartão voltou a esperar (desfez): a decisão volta inteira
+  const ap = p.apontamentos || [], n = ap.length, q = quandoCurto(p.em || p.criada), cab = el('div', 'pq2-cab'), meta = el('div', 'pq2-meta');
+  const sit = `${p.s === 'concluida' ? (q === 'hoje' ? 'Concluída hoje' : 'Concluída em ' + q) : 'Em andamento'} · ${n ? plural(n, 'apontamento', 'apontamentos') : 'sem apontamentos'}`;
+  meta.append(el('span', 'pq2-tag', tema)); if (p.e === 'wait') meta.append(el('b', 'pq2-esp', 'Espera você')); meta.append(el('span', p.e === 'wait' ? 'pq2-sec2' : '', sit));
+  const h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h'; cab.append(meta, h); if (p.resposta) cab.append(el('p', 'pq2-resp', p.resposta));
+  const nos = [cab], dec = pqDecisao(p, card); if (dec) nos.push(dec);
+  if (p.resultado) { const s = el('section', 'pq2-sec'), t = el('h3', '', 'Resultado'); s.append(t, el('p', 'pq2-res', p.resultado)); nos.push(s); }
+  const s = el('section', 'pq2-sec'), t = el('h3', '', 'Apontamentos'); s.append(t);
+  if (n) { const ol = el('ol', 'pq2-ap'); ap.forEach(a => { const li = el('li'), pt = el('span', 'pq2-pt'), tx = el('span'), d = el('time', '', `${quandoCurto(a.em)} · ${hh(Date.parse(a.em))}`); d.dateTime = a.em; pt.append(el('i'), el('b')); tx.append(d, el('span', '', a.texto)); li.append(pt, tx); ol.append(li); }); s.append(ol); }
+  else s.append(el('p', 'muted', 'Ainda sem apontamentos.'));
+  nos.push(s); c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(...nos);
+}
+document.querySelectorAll('.pq2-f').forEach(b => { b.onclick = () => { pqFiltro = b.dataset.f; deskVista(); }; });
+$('tr-mesa').onclick = () => irDesk('mesa', () => document.querySelector('.p-nav button')?.focus({ preventScroll: true }));
+$('tr-and').onclick = () => { irDesk('mesa'); const e = $('s-run'); if (e) { ir(e); e.tabIndex = -1; e.focus({ preventScroll: true }); } };
+addEventListener('hashchange', () => { deskV = location.hash === '#pesquisas' ? 'pesq' : 'mesa'; deskVista(); });
+
 /* ---------- desenhar sem tirar o foco de quem está escrevendo ---------- */
 function draw() {
-  projetos(); frentes(); ambientes(); indicadores(); consumo(); pesquisas(); conversa();
+  projetos(); frentes(); ambientes(); indicadores(); consumo(); pesquisas(); deskVista(); conversa();
   const A = el('div'), B = el('div');[[A, 0], [B, 1], [B, 2], [B, 3]].forEach(([c, i]) => { const s = sec(G[i]); if (s) c.append(s); });
   const L = $('lists');
   if (painelOn) { const C = B, D3 = el('div'); [...B.children].forEach(s => { if (s.id === 's-queue' || s.id === 's-done') D3.append(s); }); const vaz = !V().some(p => p.s === 'wait'); L.className = vaz ? 'tres dois' : 'tres'; L.replaceChildren(...(vaz ? [el('p', 'nada-espera', 'Nada espera você agora')] : [A]), ...[C, D3].filter(c => c.children.length)); }
@@ -790,7 +884,7 @@ function linhaEstado() {
 }
 function pintarEstado() {
   pintarCfg();
-  const e = $('estado'), l = linhaEstado();
+  const e = $('estado'), l = linhaEstado(), q = $('pq-estado'); { const ref = Math.max(okAte || 0, Fonte.lidoEm || 0); q.textContent = l.aviso && ref ? `Último dado às ${hh(ref)}` : l.t; q.classList.toggle('aviso', !!l.aviso); q.classList.toggle('falha', !!l.falha); q.classList.toggle('ao-vivo', !!l.vivo); }
   e.textContent = l.t; e.title = l.dica || ''; e.classList.toggle('falha', !!l.falha); e.classList.toggle('aviso', !!l.aviso); e.classList.toggle('ao-vivo', !!l.vivo);
   const f = faixaAtual(), z = $('faixa');
   if (f?.queda) { semVista = true; filaVista = new Set([...filaVista, ...guardados().map(i => i.id)]); }
@@ -876,7 +970,7 @@ function textoVoz(on) { return on ? 'Ligada' : 'Desligada'; }   // o texto é s�
 function vozRetexto() { const b = $('voz'); b.textContent = textoVoz(b.getAttribute('aria-pressed') === 'true'); }
 function painelNav() {
   const n = el('div', 'p-nav'); n.setAttribute('role', 'group'); n.setAttribute('aria-label', 'Seção');
-  const m = btn('', 'Mesa', () => { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); }), q = btn('', 'Pesquisas', () => { const e = $('s-pesq'); if (e && !e.hidden) ir(e); });
+  const m = btn('', 'Mesa', () => { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); }), q = btn('', 'Pesquisas', () => irDesk('pesq', () => $('pq-tit').focus({ preventScroll: true })));
   m.setAttribute('aria-pressed', true); q.setAttribute('aria-pressed', false); n.append(m, q);
   const f = btn('lk p-fechar', 'Recolher o painel', () => painelSobre(false)), d = el('div', 'p-topo'); d.append(f, n); return d;
 }
@@ -962,7 +1056,7 @@ function situacaoServidor() {
 }
 /* ---------- janela de Configurações: voz, servidor da Central e este aparelho ---------- */
 let cfgOrigem = null;
-const FUNDO = () => [document.querySelector('main'), $('conversa'), $('fab'), $('bbar'), $('faixa')];   // o que fica parado (inert) enquanto a janela está aberta
+const FUNDO = () => [document.querySelector('main'), $('v-pesq'), $('conversa'), $('fab'), $('bbar'), $('faixa')];   // o que fica parado (inert) enquanto a janela está aberta
 const cfgAberta = () => !$('cfg').hidden;
 function abrirCfg(foco) {
   if (!cfgAberta()) {

@@ -8,7 +8,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com https://central.devtrails.com.br; media-src blob: data:; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <title>Central</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&family=JetBrains+Mono:wght@400&display=swap">
-<link rel="stylesheet" href="estilo.css?v=15fdc1f10f">
+<link rel="stylesheet" href="estilo.css?v=250fc84b82">
 </head>
 <body>
 <div id="faixa" class="faixa" role="status" hidden></div>
@@ -72,6 +72,21 @@
   </div>
   </div>
 </main>
+<div id="v-pesq" class="vpesq" hidden>
+  <nav class="trilho" aria-label="Navegação da Central">
+    <svg class="tr-logo" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="15" cy="15" r="6" fill="currentColor"/></svg>
+    <button type="button" class="tr-b" id="tr-mesa" aria-label="Mesa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg><i id="tr-mesa-n" hidden></i></button>
+    <button type="button" class="tr-b" id="tr-and" aria-label="Andamento" title="Andamento"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></button>
+    <button type="button" class="tr-b" id="tr-pesq" aria-label="Pesquisas" title="Pesquisas" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+  </nav>
+  <aside class="pq2-lista" aria-label="Pesquisas">
+    <div class="pq2-top"><span class="pq2-av" aria-hidden="true">P</span><div><h1 id="pq-tit" tabindex="-1">Pesquisas</h1><div class="muted small">do Poulenc, separadas dos pedidos</div></div></div>
+    <div role="group" aria-label="Filtrar" class="pq2-fs"><button type="button" class="pq2-f" data-f="todas" aria-pressed="true">Todas</button><button type="button" class="pq2-f" data-f="decidir" aria-pressed="false">Para decidir</button><button type="button" class="pq2-f" data-f="andando" aria-pressed="false">Em andamento</button></div>
+    <div id="pq-grupos" class="pq2-gs"></div>
+    <p id="pq-estado" class="muted small pq2-est"></p>
+  </aside>
+  <main class="pq2-leitor" id="pq-leitor" aria-label="Leitura da pesquisa"></main>
+</div>
 <section id="conversa" class="conversa" aria-label="Conversa" hidden></section>
 <button class="btn go fab" id="fab" hidden>Pedir</button>
 <nav id="bbar" class="bbar" aria-label="Seções" hidden><button type="button" id="b-mesa" class="bb"><span>Mesa</span><b id="b-mesa-n" hidden></b></button><button type="button" id="b-pesq" class="bb"><span>Pesquisas</span></button><button type="button" id="b-painel" class="bb"><span>Painel</span></button></nav>
@@ -105,8 +120,8 @@
   </div>
 </div>
 <div class="toast" id="toast" hidden><span id="msg" role="status"></span><button id="undo">Desfazer</button></div>
-<script src="dados.js?v=15fdc1f10f"></script>
-<script src="app.js?v=15fdc1f10f"></script>
-<script src="cerebro.js?v=15fdc1f10f"></script>
+<script src="dados.js?v=250fc84b82"></script>
+<script src="app.js?v=250fc84b82"></script>
+<script src="cerebro.js?v=250fc84b82"></script>
 </body>
 </html>
