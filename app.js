@@ -818,7 +818,7 @@ const Voz = (() => {
       else if ((D.audio?.[x.j] || []).includes(n)) { if (on) { fila.push({ ...x, voz: null }); emFila.add(n); } else prontos.push(n); pendentes.delete(n); }   // ouvido só quando for tocar
       else if (!on || agora - x.desde > ESPERA) { prontos.push(n); pendentes.delete(n); }
     }
-    ouvir(prontos); tocar();
+    ouvir(prontos); tocar(); mudou();   // a fala nova entrou na fila e tocar() pode voltar cedo: a faixa se repinta assim mesmo
   }
   function botao() {
     const b = $('voz'); b.hidden = false; $('voz-bloco').hidden = false;
