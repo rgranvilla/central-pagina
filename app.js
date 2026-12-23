@@ -969,7 +969,7 @@ function abrirCfg(foco) {
     cfgOrigem = document.activeElement; $('cfg').hidden = false; document.body.classList.add('cfg-aberta'); FUNDO().forEach(e => { if (e) e.inert = true; });
     $('srv-abrir').setAttribute('aria-expanded', 'true'); $('srv-end').value = localStorage.getItem('central.servidor.endereco') || ''; $('srv-chave').value = ''; $('srv-msg').textContent = ''; $('sair-conf').hidden = true; situacaoServidor();
   }
-  $(foco || !Dados.servidor.mesmaOrigem() ? (foco ? 'srv-chave' : 'srv-end') : 'srv-chave').focus();
+  $('cfg-fechar').focus();   // o foco começa sempre no Fechar: nada de teclado levantando sem ninguém pedir
 }
 function fecharCfg(voltar = true) {
   if (!cfgAberta()) return;
@@ -1090,7 +1090,7 @@ $('entrar').onsubmit = e => {
   if (!v) { resMsg('Falta a chave.', 'Cole a chave de acesso do GitHub.'); $('chave').focus(); return; }
   localStorage.setItem(Dados.CHAVE, v); $('chave').value = ''; iniciar();
 };
-$('sair').onclick = () => { $('sair-conf').hidden = false; $('sair-sim').focus(); };
+$('sair').onclick = () => { $('sair-conf').hidden = false; $('sair-sim').focus({ preventScroll: true }); $('sair-conf').scrollIntoView({ block: 'end' }); };   // a confirmação aparece inteira, com os dois botões
 $('sair-nao').onclick = () => { $('sair-conf').hidden = true; $('sair').focus(); };
 $('sair-sim').onclick = async () => {
   await Dados.enviar(true);
