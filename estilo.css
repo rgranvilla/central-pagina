@@ -472,3 +472,5 @@ body.arq-desk .conversa:not(.aberta) .cv-tit em{position:absolute;top:3px;right:
 @media(max-width:560px){.aq-nv-g{font-size:24px}}
 @media(min-width:861px){body:has(.conversa:not(.aberta)) .aq-wrap{padding-right:80px}}
 @media(min-width:1280px){body.cv-aberta .aq-wrap{padding-right:536px}}
+@media(min-width:1280px){.painel .tile.use small.warn{color:var(--warn)}}
+.tile.use small.warn{color:var(--warn)}
