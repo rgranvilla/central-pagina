@@ -470,7 +470,7 @@ $('ask').onsubmit = async e => {
 };
 
 /* ---------- conversa: Ricardo e as sessões num chat; as sessões leem pela escuta com --nome ---------- */
-const SESSOES = ['ravel', 'satie', 'debussy', 'poulenc'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
+const SESSOES = ['ravel', 'satie', 'debussy', 'poulenc', 'faure'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
 const CV_ABERTA = 'central.conversa.aberta', CV_VISTA = 'central.conversa.vista.';
 let cvDestino = 'todos', rolar = true, cvAberta = localStorage.getItem(CV_ABERTA) === '1', limparEm = 0, anexosPend = [], subindo = false;
 const ANEXO_MAX = 10 * 1024 * 1024, urls = new Map();
@@ -668,7 +668,7 @@ function conversa() {
 }
 
 /* ---------- voz: lê em voz alta cada pergunta nova, com uma voz para cada sessão ---------- */
-const quem = de => de ? de[0].toUpperCase() + de.slice(1) : 'A IA';
+const quem = de => de === 'faure' ? 'Fauré' : de ? de[0].toUpperCase() + de.slice(1) : 'A IA';
 const VER = new URL(document.currentScript.src).search;   // ?v= desta página, para o motor não misturar versões
 const Voz = (() => {
   /* Caminho novo: a voz é gerada aqui no navegador (voz/motor.js: Ravel com a voz Cadu; Satie, Poulenc e Debussy na Kokoro, cada um com o seu estilo), frase a frase.
@@ -691,7 +691,7 @@ const Voz = (() => {
   /* qual voz gera este texto agora: 'piper', 'kokoro' ou null (null = usa o arquivo gravado no Mac) */
   function rota(de) {
     if (!motor) return null;   // sem 'de' ou sem voz própria (ex.: faure): voz do Ravel
-    const e = motor.estado; let v = ['satie', 'poulenc', 'debussy'].includes(de) ? 'kokoro' : 'piper';   // as três usam o mesmo modelo, cada uma com o seu estilo
+    const e = motor.estado; let v = ['satie', 'poulenc', 'debussy', 'faure'].includes(de) ? 'kokoro' : 'piper';   // as três usam o mesmo modelo, cada uma com o seu estilo
     if (v === 'kokoro' && (e.kokoro !== 'pronto' || ruins.has('kokoro') || !motor.temEstilo(de))) v = 'piper';   // Kokoro ainda carregando, que falhou, sem WebGPU ou sem o estilo dela: fala com a voz do Ravel (com o servidor ligado não há áudio gravado de reserva)
     return e[v] === 'pronto' && !ruins.has(v) ? v : null;
   }
