@@ -976,7 +976,7 @@ const corSessao = d => `var(--f${SESSOES.indexOf(d) % 5 + 1 || 3})`;
 const ESTS = { trab: ['Trabalhando', 'var(--ok)'], esp: ['Esperando você', 'var(--bad)'], par: ['Sem pedido', 'var(--field)'] };
 function sessaoDados(d) {
   const l = PS().filter(p => (p.de || '') === d), tp = p => p.l[0]?.[0] || p.criado, novo = (a, b) => a < b ? 1 : -1;
-  const wait = l.filter(p => p.s === 'wait').sort((a, b) => a.m - b.m), run = l.filter(p => p.s === 'run').sort((a, b) => a.m - b.m), done = l.filter(p => p.s === 'done');
+  const wait = l.filter(p => p.s === 'wait').sort((a, b) => b.m - a.m), run = l.filter(p => p.s === 'run').sort((a, b) => (a.m >= DIA) - (b.m >= DIA) || a.m - b.m), done = l.filter(p => p.s === 'done');
   const js = J.filter(j => cur === 'all' || j.id === cur).map(j => j.id);
   const sinais = [...l.map(tp), ...js.flatMap(j => [...(D.conversa?.[j] || []).filter(([, m]) => m.de === d).map(([, m]) => m.em), ...(D.pesquisas?.[j] || []).filter(([, p]) => p.de === d).map(([, p]) => p.em)])].filter(Boolean);
   return { d, est: wait.length ? 'esp' : run.length ? 'trab' : 'par', wait, run, feito: done.filter(p => hoje(tp(p))).sort((a, b) => novo(tp(a), tp(b))), ultimoFeito: done.map(tp).sort(novo)[0] || null, ultima: sinais.sort(novo)[0] || null, tp };
@@ -999,19 +999,37 @@ function sessao(forcar) {
   const [en, cor] = ESTS[z.est], av = $('sd-av'), sc = $('sd').querySelector('.cfg-md'), rol = sc.scrollTop, foco = m.contains(document.activeElement) ? document.activeElement.dataset.k || document.activeElement.dataset.f : null;
   av.textContent = quem(d)[0]; av.style.background = corSessao(d); $('sd-t').textContent = quem(d); $('sd-pt').style.setProperty('--c', cor); $('sd-es').textContent = en; $('sd-es').style.color = z.est === 'esp' ? 'var(--bad)' : z.est === 'trab' ? 'var(--ok)' : 'var(--muted)';
   $('sd-si').textContent = z.ultima ? `última atividade ${ha(min(z.ultima))}` : '';
-  const sec = (t, cls, ...nos) => { const s = el('section', 'cfg-sc'), h = el('h3', 'cfg-st' + (cls ? ' ' + cls : ''), t); s.append(h, ...nos); return s; }, nos = [];
-  const ag = z.est === 'trab' ? (z.run[0].l[0]?.[1] || z.run[0].t) : z.est === 'esp' ? `Esperando a sua resposta: ${z.wait[0].t}.` : 'Sem nada em andamento. Pode receber um pedido.';
-  nos.push(sec('Agora', '', el('p', 'sd-ag', ag)));
-  if (z.wait.length) nos.push(sec('Esperando você', 'sd-eh', ...z.wait.map(p => { const b = el('div', 'sd-esp'), r = el('div', 'sd-lin'); const rb = btn('btn rd', 'Responder', () => irAoCartao(p)); rb.dataset.f = 'r' + p.k; r.append(el('span', 'muted small', `perguntou ${ha(p.m)}`), rb); b.append(el('p', '', p.q || p.t), r); return b; })));
+  const sec = (t, cls, id, ...nos) => { const s = el('section', 'cfg-sc'), h = el('h3', 'cfg-st' + (cls ? ' ' + cls : ''), t); s.id = id; h.tabIndex = -1; s.append(h, ...nos); return s; }, nos = [];
+  /* três números no topo; cada um é um botão que leva até a sua parte */
+  const velha = z.wait.length ? Math.max(...z.wait.map(p => p.m)) : 0, hora = z.run.filter(p => p.m < 60).length, ult = z.feito[0] ? hh(Date.parse(z.tp(z.feito[0]))) : '';
+  const nm = (id, n, rot, sub, cls) => { const b = btn('sd-n' + (cls ? ' ' + cls : ''), '', () => { const s = $(id); s.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); s.querySelector('h3')?.focus({ preventScroll: true }); }); b.dataset.f = 'n-' + id; b.setAttribute('aria-label', `${n} ${rot}. ${sub}. Ir para a lista.`); b.append(el('b', '', String(n)), el('span', '', rot), el('span', 'muted small', sub)); return b; };
+  const tres = el('div', 'sd-ns');
+  tres.append(nm('sd-s-esp', z.wait.length, z.wait.length === 1 ? 'espera você' : 'esperam você', z.wait.length ? `a mais antiga ${ha(velha)}` : 'nada espera', z.wait.length ? 'bad' : ''),
+    nm('sd-s-and', z.run.length, z.run.length === 1 ? 'frente aberta' : 'frentes abertas', z.run.length ? (hora ? `${hora} ${hora === 1 ? 'andou' : 'andaram'} na última hora` : 'nenhuma andou na última hora') : 'nada aberto'),
+    nm('sd-s-hoje', z.feito.length, z.feito.length === 1 ? 'entrega hoje' : 'entregas hoje', z.feito.length ? `a última às ${ult}` : 'nada concluído'));
+  nos.push(tres);
+  if (z.wait.length) nos.push(sec('Esperando você', 'sd-eh', 'sd-s-esp', ...z.wait.map(p => { const b = el('div', 'sd-esp'), rb = btn('btn rd', 'Responder', () => irAoCartao(p)); rb.dataset.f = 'r' + p.k; rb.setAttribute('aria-label', `Responder: ${p.q || p.t}`); const x = el('div'); x.append(el('p', '', p.q || p.t), el('span', 'muted small', `perguntou ${ha(p.m)}`)); b.append(x, rb); return b; })));
   const tr = z.run.length ? z.run.map(p => {
-    const k = p.k, ab = sdExp.has(k), w = el('div', 'sd-tb'), h = btn('sd-tbh', '', () => { if (!sdExp.delete(k)) sdExp.add(k); sessao(true); m.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); });
-    h.dataset.k = k; h.setAttribute('aria-expanded', ab); const t1 = el('span', 'sd-tt'), ch = el('i', 'sd-ch'); t1.append(el('b', '', p.t), ch);
-    h.append(t1, el('span', 'muted small', `começou ${ha(min(p.criado || p.l.at(-1)?.[0]))}`), el('span', 'sd-at', `Agora: ${p.l[0]?.[1] || p.t}`)); w.append(h);
+    const k = p.k, ab = sdExp.has(k), parada = p.m >= DIA, w = el('div', 'sd-tb' + (parada ? ' par' : '')), h = btn('sd-tbh', '', () => { if (!sdExp.delete(k)) sdExp.add(k); sessao(true); m.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); });
+    h.dataset.k = k; h.setAttribute('aria-expanded', ab); const t1 = el('span', 'sd-tt'), pt = el('i', 'sd-pt'), nov = p.l[0]?.[1]; pt.style.background = parada ? 'var(--muted)' : p.m < 60 ? 'var(--ok)' : 'var(--warn)';
+    const dias = Math.floor(p.m / DIA); t1.append(pt, el('b', '', p.t), el('span', 'muted small sd-ha', parada ? `sem novidade há ${dias} ${dias === 1 ? 'dia' : 'dias'}` : ha(p.m)));
+    h.append(t1); if (nov && nov !== p.t) h.append(el('span', 'sd-at', nov)); w.append(h);
     if (ab) { const u = el('ul', 'log sd-reg'); p.l.forEach(([e, x]) => { const li = el('li'), t = el('time', '', hh(Date.parse(e))); li.append(t, x); u.append(li); }); w.append(u); }
     return w;
   }) : [el('p', 'sd-vz', 'Nada em andamento.' + (z.ultimoFeito ? ` Último trabalho concluído às ${hh(Date.parse(z.ultimoFeito))}.` : ''))];
-  nos.push(sec('Em andamento', '', ...tr));
-  nos.push(sec('Feito hoje', '', ...(z.feito.length ? z.feito.slice(0, 8).map(p => { const r = el('div', 'sd-fe'); r.append(el('span', 'mn', hh(Date.parse(z.tp(p)))), el('span', '', p.t)); return r; }) : [el('p', 'muted', 'Nada concluído hoje.')])));
+  nos.push(sec('Em andamento', '', 'sd-s-and', ...tr));
+  /* Hoje: o resumo agrupa pela frente do cartão (dado que existe); a lista inteira abre no link */
+  let hj = [];
+  if (z.feito.length) {
+    const g = new Map(); z.feito.forEach(p => { const o = g.get(p.f) || { n: 0, u: z.tp(p) }; o.n++; g.set(p.f, o); });
+    const gs = [...g].map(([f, o]) => [F.find(x => x.k === f)?.nome || 'Geral', o.n, o.u]).sort((a, b) => b[1] - a[1]), un = n => n === 1 ? '1 entrega' : `${n} entregas`;
+    const lin = gs.length <= 2 ? gs.map(([nome, n, u]) => `${un(n)} em ${nome} · a última às ${hh(Date.parse(u))}`) : [`${un(gs[0][1])} em ${gs[0][0]} · a última às ${hh(Date.parse(gs[0][2]))}`, `${un(gs.slice(1).reduce((a, x) => a + x[1], 0))} em outras ${gs.length - 1} frentes`];
+    hj = lin.map(t => el('p', 'sd-rs', t));
+    const ab = sdExp.has('__hoje'), lk = btn('lk', ab ? 'Esconder as entregas' : `Ver as ${z.feito.length} entregas, uma a uma`, () => { if (!sdExp.delete('__hoje')) sdExp.add('__hoje'); sessao(true); m.querySelector('[data-f="ver-hoje"]')?.focus({ preventScroll: true }); });
+    lk.dataset.f = 'ver-hoje'; lk.setAttribute('aria-expanded', ab); lk.setAttribute('aria-controls', 'sd-lista'); hj.push(lk);
+    if (ab) { const l = el('div', 'sd-lista'); l.id = 'sd-lista'; z.feito.forEach(p => { const r = el('div', 'sd-fe'); r.append(el('span', 'mn', hh(Date.parse(z.tp(p)))), el('span', '', p.t)); l.append(r); }); hj.push(l); }
+  } else hj = [el('p', 'muted', 'Nada concluído hoje.')];
+  nos.push(sec('Hoje', '', 'sd-s-hoje', ...hj));
   const ac = el('section', 'cfg-sc sd-ac');
   if (SESSOES.includes(d)) ac.append(btn('btn go', 'Abrir a conversa com ela', () => { fecharSessao(false); cvDestino = d; if (!cvAberta) { cvAberta = true; localStorage.setItem(CV_ABERTA, '1'); } rolar = true; conversa(); $('cv-texto')?.focus({ preventScroll: true }); }));
   ac.append(btn('btn', 'Ver os cartões dela', () => { fecharSessao(false); sessF = d; draw(); document.querySelector('.so.sf .lk')?.focus({ preventScroll: true }); }));
