@@ -14,7 +14,8 @@ const PF = (() => {
   const ROTULO = { aprofundar: 'Aprofundar', perguntar: 'Perguntar', sugerir: 'Sugerir', nova: 'Nova' };
   const NOTA_APROFUNDAR = 'A pesquisa volta para "Em andamento" quando o Poulenc reabrir.';
   const ERRO_SIGILO = 'Não enviado: o texto parece ter CPF, CNPJ ou número de processo; tire o dado e envie de novo.';
-  const VISTA = 'central.pesquisas.respostas.vistas', MINIMO = { leitor: 480 }, TRECHO = 400;
+  const LEITOR_MIN = 480;   // com a Conversa geral aberta a leitura não fica abaixo disto: antes de tudo a lista sai de cena
+  const VISTA = 'central.pesquisas.respostas.vistas', MINIMO = { leitor: 400 }, TRECHO = 400;
   const S = {};            // rascunho por pesquisa: { aba, texto, sobre, erro }
   let atual = null, sel = null, sigHis = null, aberta = false, origemJanela = null;   // atual: chave da pesquisa que a coluna mostra; aberta: coluna recolhida aberta por cima
 
@@ -123,9 +124,8 @@ const PF = (() => {
   const rascunho = k => S[k] ??= { aba: 'aprofundar', texto: '', sobre: '', erro: '' };
   const recolhida = () => document.body.classList.contains('pq3-recolhida');
   function cabe() {   // as larguras são as do CSS: menu 292 (ou 68), lista 320 (280 abaixo de 1440), coluna 320 (300 abaixo de 1440), margem da conversa 536 (392 abaixo de 1700)
-    const e = C.espaco(), larga = innerWidth >= 1440; return innerWidth - e.conv - (e.menu ? 68 : 292) - (larga ? 320 : 280) - (larga ? 320 : 300) >= MINIMO.leitor;
+    const e = C.espaco(), larga = innerWidth >= 1440; return innerWidth - e.conv - (e.menu ? 68 : 292) - (larga ? 320 : 280) - (larga ? 320 : 300) >= (e.conv ? LEITOR_MIN : MINIMO.leitor);   // com a conversa aberta a leitura pede 480 px; sem ela, 400
   }
-  const LEITOR_MIN = 480;   // com a Conversa geral aberta a leitura não fica abaixo disto: antes de tudo a lista sai de cena
   function reposicionar() {
     const a = $('pq-falar'); if (!a || !C || !a._ok) return; const e = C.espaco(), lista = innerWidth >= 1440 ? 320 : 280;
     const semLista = e.conv > 0 && innerWidth - e.conv - (e.menu ? 68 : 292) - lista < LEITOR_MIN; if (!semLista) listaVez = false;
