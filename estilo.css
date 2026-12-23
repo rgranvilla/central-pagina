@@ -99,10 +99,11 @@ textarea{resize:vertical}
 /* Mesa, M1: painel da esquerda (a partir de 1280 px) */
 .corpo{display:grid;gap:18px;min-width:0}.corpo>*{min-width:0}
 @media(min-width:1280px){
-main{max-width:1640px;grid-template-columns:292px minmax(0,1fr);gap:28px;align-items:start}
-body.mn-red main{grid-template-columns:68px minmax(0,1fr)}
+body{--mnw:292px}body.mn-red{--mnw:68px}
+/* o menu fica colado na borda esquerda, do topo à base; a Mesa ocupa o espaço que sobra à direita, centralizada */
+main{max-width:none;margin:0 0 0 var(--mnw);grid-template-columns:minmax(0,1fr);align-items:start}main>.corpo{width:100%;max-width:1272px;margin:0 auto}
 /* menu lateral: no lugar do painel; reduzido (68 px) fica só com ícones e pontos */
-.painel{position:sticky;top:60px;height:calc(100vh - 76px);overflow:hidden;display:flex;flex-direction:column;gap:16px;padding:14px 12px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.painel{position:fixed;left:0;top:0;bottom:0;width:var(--mnw);z-index:6;overflow:hidden;display:flex;flex-direction:column;gap:16px;padding:14px 12px;background:var(--panel);border:0;border-right:1px solid var(--line);border-radius:0}
 .mn-top{display:flex;align-items:center;gap:10px;padding:0 4px 0 6px}.mn-logo{width:30px;height:30px;border-radius:9px;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font:700 16px var(--display)}.mn-nome{font:700 18px var(--display);flex:1}
 .mn-ib{width:36px;height:36px;border-radius:10px;border:1px solid transparent;background:none;color:var(--muted);display:grid;place-items:center;padding:0}.mn-ib:hover{background:var(--sunk);color:var(--fg)}
 .mn-lbl,.painel .tiles::before,.painel .env::before{font-size:12px;color:var(--muted);padding:0 10px;margin:0 0 4px}.painel .tiles::before{content:"Resumo" / "";grid-column:1/-1;margin:0 0 -2px}.painel .env::before{content:"Ambientes" / "";display:block;margin:0 0 2px}
@@ -117,7 +118,7 @@ body.mn-red main{grid-template-columns:68px minmax(0,1fr)}
 .painel .tiles{grid-template-columns:1fr 1fr;gap:6px}.painel .tile{padding:8px 8px;border-radius:10px;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;border-color:var(--line)}.painel .tile.wait{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}.painel .tile.wait.zero{border-color:var(--line)}.painel .tile.use{grid-column:1/-1}.painel .tile strong{font-size:20px;order:-1}.painel .tile>span{flex:1 1 0;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap}.painel .tile>span .short{display:none}.painel .tile>span .long{display:inline;font-size:12px}
 .painel .tile small{display:none;flex:1 1 100%;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.painel .tile small.warn,.painel .tile.use small{display:block}.painel .tile.use small{color:var(--accent)}
 .painel .env{background:none;border:0;border-radius:0}.painel .eb{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:0;padding:0;overflow:visible}.painel .eb button{display:flex;align-items:center;gap:4px;min-width:0;min-height:32px;padding:4px 3px;border:0;border-radius:8px;white-space:nowrap;font-size:12px}.painel .eb b{font-weight:600}.painel .eb span{display:none}
-.painel .ed{display:grid;justify-content:stretch;margin-top:8px;border:1px solid var(--line);border-radius:10px}.p-lig{margin:8px 0 0;width:100%;text-align:center}
+.painel .ed{display:grid;justify-content:stretch;margin-top:8px;border:1px solid var(--line);border-radius:10px}
 .painel .fg{grid-template-columns:minmax(0,1fr);padding:10px 0}.painel .fh{min-height:28px}
 .p-fl{display:grid;gap:2px}.p-f{border:1px solid transparent;border-radius:9px;background:none;text-align:left;min-height:48px;padding:6px 10px;display:grid;gap:0;align-content:center}.p-f:hover{background:var(--sunk)}.p-f[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}.p-f b{font-weight:400;font-size:14px;display:flex;align-items:center;min-width:0}.p-f .fn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p-f b em{font:600 12px var(--body);background:var(--warn-soft);border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));color:var(--warn);border-radius:999px;padding:1px 6px;margin-left:auto}.p-f small{font-size:12px;color:var(--muted);padding-left:18px}.p-f:focus-visible{outline-offset:-3px}
 .mn-rolo{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:16px;margin:0 -12px;padding:0 12px;min-height:56px;background:linear-gradient(var(--panel) 30%,#0000) center top,linear-gradient(#0000,var(--panel) 70%) center bottom,radial-gradient(farthest-side at 50% 0,#0004,#0000) center top,radial-gradient(farthest-side at 50% 100%,#0004,#0000) center bottom;background-repeat:no-repeat;background-size:100% 36px,100% 36px,100% 14px,100% 14px;background-attachment:local,local,scroll,scroll}
@@ -179,15 +180,15 @@ header>#projs{grid-column:2;grid-row:1;justify-self:end;max-width:460px;min-widt
 }
 /* Mesa, M3 (desliza): com a conversa aberta, o painel sai de cena, fica a aba de 44 px e a Mesa ganha a margem da conversa */
 .aba-painel,.p-fechar{display:none}
-@media(min-width:1280px){body.cv-aberta main{max-width:none;margin:0;padding-right:392px}}
+@media(min-width:1280px){body.cv-aberta main{max-width:none;margin:0 0 0 var(--mnw);padding-right:392px}}
 /* o painel só recolhe para a aba quando não couber: menu de 292 + três colunas de 300 + a conversa pedem 1700 px */
 @media(min-width:1280px) and (max-width:1699px){
-body.cv-aberta:not(.mn-red) main{grid-template-columns:44px minmax(0,1fr)}
+body.cv-aberta:not(.mn-red) main{margin-left:0;grid-template-columns:44px minmax(0,1fr)}
 body.cv-aberta:not(.mn-red) .aba-painel{display:flex;flex-direction:column;justify-content:flex-start;align-self:stretch;padding:0;border:0;border-right:1px solid var(--line);background:var(--panel);color:var(--muted);min-height:calc(100vh - 80px);border-radius:12px}
 .aba-painel:hover{color:var(--fg)}.aba-painel[hidden]{display:none}
 .aba-seta{width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-top:3px}
 .aba-n{background:var(--warn);color:var(--bg);font:700 12px var(--body);padding:1px 7px;border-radius:10px}.aba-t{writing-mode:vertical-rl;font-size:12px;letter-spacing:.04em}
-body.cv-aberta:not(.mn-red):not(.pesq-desk) .painel{position:fixed;left:0;top:0;bottom:0;width:292px;height:auto;border-radius:0;z-index:9;background:var(--panel);border-width:0 1px 0 0;padding:22px 12px;transform:translateX(-102%);visibility:hidden;box-shadow:none;align-content:start}
+body.cv-aberta:not(.mn-red):not(.pesq-desk) .painel{z-index:9;background:var(--panel);border-width:0 1px 0 0;padding:22px 12px;transform:translateX(-102%);visibility:hidden;box-shadow:none;align-content:start}
 body.cv-aberta:not(.mn-red):not(.pesq-desk).painel-sobre .painel{transform:none;visibility:visible;box-shadow:18px 0 48px #0008}
 body.cv-aberta:not(.mn-red):not(.pesq-desk) .p-fechar{display:inline-block;min-height:32px;font-size:13px;white-space:nowrap}body.cv-aberta:not(.mn-red):not(.pesq-desk) .mn-nome{display:none}body.cv-aberta:not(.mn-red):not(.pesq-desk) .mn-top{justify-content:space-between}
 @media(prefers-reduced-motion:no-preference){body.cv-aberta:not(.mn-red):not(.pesq-desk) .painel{transition:transform .26s ease,visibility 0s linear .26s,box-shadow .26s}body.cv-aberta:not(.mn-red):not(.pesq-desk).painel-sobre .painel{transition:transform .26s ease,visibility 0s,box-shadow .26s}}
@@ -314,12 +315,11 @@ body.cfg-aberta{overflow:hidden}
 .vpesq{--ind:var(--f4);--ind-soft:#e7e9fa}
 body.pesq-desk main:not(.pq2-leitor),body.pesq-desk #fab{display:none}
 body.pesq-desk{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}   /* a faixa de estado fica em cima e a tela ocupa o resto: o pé da lista nunca cai para fora da janela */
-body.pesq-desk.mn-red .vpesq{grid-template-columns:92px minmax(280px,320px) minmax(0,1fr)}
-body.pesq-desk .vpesq{display:grid;grid-template-columns:316px minmax(280px,320px) minmax(0,1fr);flex:1;min-height:0;align-items:stretch}
+body.pesq-desk .vpesq{display:grid;grid-template-columns:var(--mnw) minmax(280px,320px) minmax(0,1fr);flex:1;min-height:0;align-items:stretch}
 .vpesq[hidden]{display:none}
-/* o menu lateral ocupa a primeira coluna: o mesmo cartão da Mesa, dentro da coluna */
+/* o menu lateral ocupa a primeira coluna: o mesmo menu da Mesa, colado na borda e na altura da janela */
 .pq-menu{position:relative;min-height:0;min-width:0}
-body.pesq-desk .painel{position:absolute;inset:16px 0 16px 24px;height:auto}
+body.pesq-desk .painel{position:absolute;inset:0;width:auto}
 .pq2-lista{display:flex;flex-direction:column;gap:18px;padding:22px 16px;border-right:1px solid var(--line);background:var(--panel);min-width:0}
 .pq2-top{display:flex;align-items:center;gap:10px}.pq2-top h1{font:600 18px/1.2 var(--display)}.pq2-top h1:focus,.pq2-top h1:focus-visible{outline:0}
 .pq2-av{width:34px;height:34px;border-radius:50%;background:var(--ind);color:var(--accent-fg);display:grid;place-items:center;font-weight:700;flex:none}
