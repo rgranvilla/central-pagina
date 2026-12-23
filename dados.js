@@ -116,8 +116,8 @@ const Dados = (() => {
   const audio = (projeto, nome) => arquivo(`audio/${projeto}/${nome}`, 'audio/mp4');
   /* anexo da conversa: sobe na hora (não fica na caixa de saída, que mora no localStorage). Devolve o que vai na mensagem.
      Ligado o servidor, ele dá o nome do arquivo guardado; sem ele, o nome é `sufixo + nome` no GitHub. */
-  async function anexar(projeto, nome, file, sufixo = '') {
-    if (Srv.ativo()) return Srv.anexar(projeto, nome, file);
+  async function anexar(projeto, nome, file, sufixo = '', idem) {
+    if (Srv.ativo()) return Srv.anexar(projeto, nome, file, idem);
     const caminho = `anexos/${projeto}/${sufixo}${nome}`;
     const b64 = await new Promise((ok, erro) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = erro; f.readAsDataURL(file); });
     await pedir(`/repos/${DONO}/${REPO}/contents/${caminho.split('/').map(encodeURIComponent).join('/')}`, {
@@ -127,6 +127,8 @@ const Dados = (() => {
   /* a frase para a pessoa quando o anexo não sobe */
   function motivoAnexo(e) {
     if (e.status === 413) return 'O anexo passa de 10 MB.';
+    if (e.status === 429) return 'O servidor está ocupado com outros envios. Tente de novo em instantes.';
+    if (e.status === 400 && e.local) return 'O nome desse anexo não vale. Troque o nome do arquivo.';
     if (e.status === 415) return `O servidor não aceita esse tipo de arquivo. Aceita ${Srv.tiposAceitos().join(', ')}.`;
     if (e.status === 422) return 'O servidor recusou o anexo: o conteúdo não confere ou parece ter dado que não vai para a Central.';
     if (e.status === 507) return 'O servidor está sem espaço. O anexo não subiu.';
@@ -139,7 +141,7 @@ const Dados = (() => {
 
   /* ---------- Transporte do servidor (todos os caminhos: conversa, respostas, lidas, estado, frentes, topicos, painel, pesquisas, projetos, vista e anexos) ----------
      Ligado só quando há endereço e chave do servidor neste aparelho; sem eles, nada daqui roda e a página fala só com o
-     GitHub. Ligado, a página lê e grava tudo por ele (audio/ continua só no GitHub: o servidor não tem essa pasta). Carga inicial por GET /v1/docs?prefixo=, depois o fluxo GET /v1/eventos lido com fetch (a chave vai no
+     GitHub. Ligado, a página lê e grava tudo por ele (o áudio gravado no Mac foi aposentado, decisão do dono em 22/12: com o servidor ligado a voz é só a gerada na página e `audio/` do GitHub não é lido). Carga inicial por GET /v1/docs?prefixo=, depois o fluxo GET /v1/eventos lido com fetch (a chave vai no
      cabeçalho, nunca na URL; por isso não é EventSource). O evento só traz o caminho: o documento é buscado em seguida. */
   const SRV_END = 'central.servidor.endereco', SRV_CHAVE = 'central.servidor.chave', SRV_DESDE = 'central.servidor.desde';
   const Srv = (() => {
@@ -149,7 +151,7 @@ const Dados = (() => {
     const TIPOS = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', json: 'application/json' };   // o que o servidor aceita como anexo
     const extensao = n => (/\.([A-Za-z0-9]+)$/.exec(n || '') || [])[1]?.toLowerCase() || '';
     const vazio = () => Object.fromEntries(PASTAS.map(p => [p, FORMA[p] === 1 ? null : {}]));
-    let pausaAte = 0, pausaMostra = 0, docs = vazio(), lido = false, erroCarga = null, seq = null, carregando = null, primeira = Promise.resolve(), lider = false, esperaLock = null, aviso = '', ciclo = 0, ctl = null, falhas = 0, conexao = 'desligado', aoEvento = () => {}, aoConexao = () => {};
+    let recusada = false, pausaAte = 0, pausaMostra = 0, docs = vazio(), lido = false, erroCarga = null, seq = null, carregando = null, primeira = Promise.resolve(), lider = false, esperaLock = null, aviso = '', ciclo = 0, ctl = null, falhas = 0, conexao = 'desligado', aoEvento = () => {}, aoConexao = () => {};
     /* Aberta a partir do próprio servidor (https que não é do GitHub Pages, ou a máquina local), o endereço é "esta mesma origem" e só falta a chave.
        No GitHub Pages nada muda: o endereço continua sendo digitado. */
     const mesmaOrigem = () => (location.protocol === 'https:' && !/\.github\.io$/.test(location.hostname)) || /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? location.origin : '';
@@ -168,9 +170,12 @@ const Dados = (() => {
         cache: 'no-store', signal: AbortSignal.timeout(20000), ...resto, ...(corpo !== undefined ? { body: JSON.stringify(corpo) } : {}),
         headers: { Authorization: `Bearer ${chave()}`, Accept: 'application/json', ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}), ...cabecalhos },
       });
-      if (!r.ok) { const c = await r.json().catch(() => null); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, detalhe: c?.detalhe, erro: c?.erro }); }
+      if (!r.ok) { const c = await r.json().catch(() => null); chaveRecusada(r.status, resto.method); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, detalhe: c?.detalhe, erro: c?.erro }); }
       try { return await r.json(); } catch { throw Object.assign(new Error('servidor: resposta cortada'), { status: 502 }); }
     }
+    /* 401 (e 403 numa leitura) é a chave que não vale: daí em diante a página não insiste (nem o fluxo, nem a fila, nem a leitura) até a chave mudar.
+       O 403 de uma gravação é outra coisa (a mensagem é de outra sessão) e não entra aqui. */
+    function chaveRecusada(status, metodo) { if (status === 401 || (status === 403 && (!metodo || metodo === 'GET'))) { recusada = true; mudou('chave'); } }
     /* O servidor admite 2 leituras ao mesmo tempo por chave (e as abas do dono dividem esse limite): aqui uma por vez, e no
        429 `leituras` espera e repete, sem alarme. */
     let serie = Promise.resolve();
@@ -180,11 +185,15 @@ const Dados = (() => {
         catch (e) { if (e.status === 429 && e.erro === 'leituras' && t < 40) { await dormir(2000 + Math.random() * 1000); continue; } throw e; }
       }
     }
-    const ler = caminho => { const r = serie.then(() => lerComEspera(caminho)); serie = r.catch(() => {}); return r; };
+    const naFila = f => { const r = serie.then(f); serie = r.catch(() => {}); return r; };
+    const ler = caminho => naFila(() => lerComEspera(caminho));
     /* guarda o conteúdo, a versão (para atualizar) e a hora `em` do servidor (a hora do cliente e o id são dela e não valem para ordenar nem para podar) */
     function guardar(doc, onde = docs) {
+      if (typeof doc?.caminho !== 'string') return false;
       const p = doc.caminho.split('/'), pasta = p[0], n = FORMA[pasta];
       if (!n || p.length !== n || p.some(x => !x)) return false;
+      const antes = n === 1 ? onde[pasta] : n === 2 ? onde[pasta][p[1]] : onde[pasta][p[1]]?.[p[n - 1]];
+      if (antes && doc.versao != null && antes.v != null && doc.versao < antes.v) return false;   // uma leitura atrasada não desfaz uma versão mais nova
       const reg = { c: doc.conteudo, em: doc.em, v: doc.versao };
       if (n === 1) onde[pasta] = reg;
       else if (n === 2) onde[pasta][p[1]] = reg;
@@ -195,26 +204,28 @@ const Dados = (() => {
        a primeira página de cada pasta chegou: a página já desenha a conversa e as páginas seguintes entram conforme chegam. */
     function carregar() {
       let abrir; primeira = new Promise(r => { abrir = r; }); lido = false; erroCarga = null;
+      const c0 = ciclo, vivo = () => { if (c0 !== ciclo) throw Object.assign(new Error('carga cancelada'), { cancelada: true }); };   // trocar ou desligar o servidor durante a carga: a carga velha para e não grava nada
       return (async () => {
         try {
           const est = LISTAS.map(p => ({ p, cursor: null, seq: null }));
           const pagina = async e => {
-            const r = await ler(`/v1/docs?prefixo=${e.p}/${e.cursor ? '&cursor=' + encodeURIComponent(e.cursor) : ''}`);
+            const r = await ler(`/v1/docs?prefixo=${e.p}/${e.cursor ? '&cursor=' + encodeURIComponent(e.cursor) : ''}`); vivo();
             e.seq ??= r.seq ?? 0; (r.docs || []).forEach(d => guardar(d)); e.cursor = r.proximo || null;   // todas as páginas trazem o seq da primeira; repetido é inofensivo
           };
           for (const e of est) await pagina(e);   // primeiro a 1ª página de cada pasta: a tela já abre
-          for (const s of PASTAS.filter(p => FORMA[p] === 1)) { const x = await ler(`/v1/docs/${s}`).catch(e => { if (e.status === 404) return null; throw e; }); if (x) guardar(x); }   // projetos e vista: um documento só
+          for (const s of PASTAS.filter(p => FORMA[p] === 1)) { const x = await ler(`/v1/docs/${s}`).catch(e => { if (e.status === 404) return null; throw e; }); vivo(); if (x) guardar(x); }   // projetos e vista: um documento só
           lido = true; abrir();
           for (const e of est) while (e.cursor) { await pagina(e); aoEvento(); }
           seq = Math.min(...est.map(e => e.seq));   // o menor: o que mudou entre uma leitura e outra volta pelo fluxo (aplicar repetido não custa nada)
-        } catch (e) { erroCarga = e; throw e; } finally { abrir(); }
+        } catch (e) { if (!e.cancelada) erroCarga = e; throw e; } finally { abrir(); }
       })();
     }
-    const iniciarCarga = () => (carregando ??= carregar().finally(() => { carregando = null; }));
+    const iniciarCarga = () => { if (!carregando) { const p = carregar(); carregando = p; const solta = () => { if (carregando === p) carregando = null; }; p.then(solta, solta); } return carregando; };
     /* Ligado, a leitura da página é só esta: se a primeira página de cada pasta não chegou, falha com o motivo do servidor
        (`servidor: true` avisa a página de que a chave do GitHub não tem nada a ver com isso). */
     const garantir = async () => {
       if (!ativo() || seq !== null) return;
+      if (recusada) throw Object.assign(new Error('chave do servidor recusada'), { status: 401, servidor: true });   // não insiste até a chave mudar
       iniciarCarga().catch(() => { /* o ciclo do fluxo tenta de novo */ }); await primeira;
       if (!lido) throw Object.assign(new Error('servidor fora do ar'), { status: erroCarga?.status || 503, servidor: true });
     };
@@ -231,7 +242,7 @@ const Dados = (() => {
       const arquivos = pasta => porProj({ pasta, faz: m => Object.entries(m).map(([id, x]) => [id, x.c]).sort((a, b) => a[0] < b[0] ? -1 : 1) });
       const um = pasta => porProj({ pasta, faz: x => Array.isArray(x.c) ? x.c : [] });
       return {
-        versao: `srv${seq ?? 0}`, projetos: Array.isArray(docs.projetos?.c) ? docs.projetos.c : [], marcas: docs.vista?.c?.marcas || [],
+        versao: `srv${seq ?? 0}`, completo: seq !== null,   /* falso: ainda chegam páginas; conferir fila e escolher cartão esperam */ projetos: Array.isArray(docs.projetos?.c) ? docs.projetos.c : [], marcas: docs.vista?.c?.marcas || [],
         frentes: um('frentes'), topicos: um('topicos'), estado: arquivos('estado'), pesquisas: arquivos('pesquisas'),
         painel: porProj({ pasta: 'painel', faz: m => Object.fromEntries(Object.entries(m).map(([n, x]) => [n, x.c])) }),
         respostas: falas('respostas', false), conversa: falas('conversa', true), audio: {},   // audio/ não existe no servidor
@@ -245,7 +256,7 @@ const Dados = (() => {
       const r = await fetch(endereco() + '/v1/eventos', {
         cache: 'no-store', signal: ac.signal,
         headers: { Authorization: `Bearer ${chave()}`, Accept: 'text/event-stream', ...(seq !== null ? { 'Last-Event-ID': String(seq) } : {}) } });
-      if (!r.ok) throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status });
+      if (!r.ok) { chaveRecusada(r.status, 'GET'); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status }); }
       const leitor = r.body.getReader(), dec = new TextDecoder();
       let resto = '', vivo, primeiro = true;
       const armar = () => { clearTimeout(vivo); vivo = setTimeout(() => ac.abort(), VIDA); };
@@ -317,7 +328,7 @@ const Dados = (() => {
       parar(); if (!ativo()) return;
       falhas = 0; aviso = ''; mudou('ligando'); manter(++ciclo);
     }
-    function parar() { ciclo++; ctl?.abort(); esperaLock?.abort(); ctl = esperaLock = null; docs = vazio(); lido = false; erroCarga = null; seq = null; carregando = null; aviso = ''; mudou('desligado'); }
+    function parar() { ciclo++; ctl?.abort(); esperaLock?.abort(); ctl = esperaLock = null; docs = vazio(); recusada = false; lido = false; erroCarga = null; seq = null; carregando = null; aviso = ''; mudou('desligado'); }
     /* grava um documento novo, com a chave de idempotência do item da caixa de saída (o mesmo envio repetido não duplica) */
     async function gravar(caminho, conteudo, idem, keepalive) {
       try {
@@ -339,29 +350,50 @@ const Dados = (() => {
     const doc = caminho => ler(`/v1/docs/${caminho.split('/').map(enc).join('/')}`).catch(e => { if (e.status === 404) return null; throw e; });
     async function escrever(caminho, conteudo, versao) {
       const r = await pedir(`/v1/docs/${caminho.split('/').map(enc).join('/')}`, { method: 'PUT', corpo: { conteudo, versao_esperada: versao } });
-      if (r?.caminho && r.versao) guardar(r);   // o evento confirma depois; aqui a página já enxerga o que acabou de gravar
+      // o PUT devolve só {versao, seq, autor}: guarda aqui o que foi gravado, para a tela já refletir (o evento confirma depois)
+      if (r?.versao) guardar({ caminho, conteudo, versao: r.versao, em: new Date().toISOString() });
       return r;
     }
     /* Anexo: o corpo é o arquivo, o tipo é o da extensão (o servidor confere extensão, tipo e conteúdo) e o nome do arquivo guardado é dele.
        `aceito(nome)` deixa a página avisar antes de enviar. */
     const aceito = nome => !!TIPOS[extensao(nome)];
     const tiposAceitos = () => Object.keys(TIPOS);
-    async function anexar(projeto, nome, file) {
+    const caminhoDeAnexoOk = c => /^anexos\/[a-z0-9_-]+\/[^/]+$/.test(c) && !c.split('/').some(x => x === '.' || x === '..');
+    const recusaLocal = m => Object.assign(new Error(m), { status: 400, local: true });
+    /* O servidor deixa 2 envios por vez para cada chave (o 3º volta 429): a página envia um por vez, espera no 429 e repete com a MESMA
+       Idempotency-Key, de modo que um envio que o servidor gravou e cuja resposta se perdeu não vira dois arquivos. */
+    async function anexar(projeto, nome, file, idem) {
       const tipo = TIPOS[extensao(nome)];
       if (!tipo) throw Object.assign(new Error('tipo não aceito'), { status: 415, local: true });
-      const r = await fetch(`${endereco()}/v1/anexos?projeto=${enc(projeto)}&nome=${enc(nome)}`, {
-        method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(120000), body: file,
-        headers: { Authorization: `Bearer ${chave()}`, 'Content-Type': tipo, Accept: 'application/json' } });
-      if (!r.ok) { const c = await r.json().catch(() => null); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, detalhe: c?.detalhe, erro: c?.erro }); }
-      const c = await r.json().catch(() => null);
-      if (!c?.caminho) throw Object.assign(new Error('servidor: resposta cortada'), { status: 502 });
-      return { caminho: c.caminho, tipo: c.tipo || tipo, tamanho: c.tamanho ?? file.size };
+      if (!/^[a-z0-9_-]+$/.test(projeto || '') || !nome || nome === '.' || nome === '..' || /[\\/]/.test(nome)) throw recusaLocal('nome de anexo inválido');
+      for (let t = 0; ; t++) {
+        try {
+          const r = await fetch(`${endereco()}/v1/anexos?projeto=${enc(projeto)}&nome=${enc(nome)}`, {
+            method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(120000), body: file,
+            headers: { Authorization: `Bearer ${chave()}`, 'Content-Type': tipo, Accept: 'application/json', ...(idem ? { 'Idempotency-Key': idem } : {}) } });
+          if (!r.ok) { const c = await r.json().catch(() => null); chaveRecusada(r.status, 'POST'); if (r.status === 401) recusada = true; throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status, detalhe: c?.detalhe, erro: c?.erro }); }
+          const c = await r.json().catch(() => null);
+          if (!c?.caminho) throw Object.assign(new Error('servidor: resposta cortada'), { status: 502 });
+          return { caminho: c.caminho, tipo: c.tipo || tipo, tamanho: c.tamanho ?? file.size };
+        } catch (e) {
+          if (e.status === 429 && t < 30) { await dormir(2000 + Math.random() * 1000); continue; }
+          if ((!e.status || e.status >= 502) && e.status !== 507 && t < 3 && !recusada) { await dormir(1500 * (t + 1)); continue; }   // rede, tempo estourado ou 502: o mesmo envio, a mesma chave
+          throw e;
+        }
+      }
     }
-    async function baixar(caminho, tipo) {
-      const [, proj, ...nome] = caminho.split('/');
-      const r = await fetch(`${endereco()}/v1/anexos/${enc(proj)}/${nome.map(enc).join('/')}`, { headers: { Authorization: `Bearer ${chave()}` } });
-      if (!r.ok) throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status });
-      return new Blob([await r.arrayBuffer()], { type: tipo || r.headers.get('content-type') || '' });
+    /* o anexo baixa pela mesma fila das leituras (limite de 2 por chave) e espera no 429 */
+    function baixar(caminho, tipo) {
+      if (!caminhoDeAnexoOk(caminho)) return Promise.reject(recusaLocal('caminho de anexo inválido'));
+      const [, proj, nome] = caminho.split('/');
+      return naFila(async () => {
+        for (let t = 0; ; t++) {
+          const r = await fetch(`${endereco()}/v1/anexos/${enc(proj)}/${enc(nome)}`, { cache: 'no-store', signal: AbortSignal.timeout(60000), headers: { Authorization: `Bearer ${chave()}` } });
+          if (r.status === 429 && t < 40) { await dormir(2000 + Math.random() * 1000); continue; }
+          if (!r.ok) { chaveRecusada(r.status, 'GET'); throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status }); }
+          return new Blob([await r.arrayBuffer()], { type: tipo || r.headers.get('content-type') || '' });
+        }
+      });
     }
     /* testa endereço e chave antes de guardar: devolve null se está tudo certo, ou a frase para a pessoa */
     let ultimoTesteMs = 0;
@@ -376,7 +408,7 @@ const Dados = (() => {
     }
     const configurar = (end, ch) => { const e = normalizar(end || mesmaOrigem()); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); localStorage.setItem(SRV_DESDE, new Date().toISOString()); ligar(); return true; };
     const esquecer = () => { localStorage.removeItem(SRV_END); localStorage.removeItem(SRV_CHAVE); localStorage.removeItem(SRV_DESDE); parar(); };
-    return { ativo, endereco, mesmaOrigem, tentar, testeMs: () => ultimoTesteMs, garantir, sobre, doc, escrever, anexar, baixar, aceito, tiposAceitos, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
+    return { ativo, endereco, mesmaOrigem, tentar, testeMs: () => ultimoTesteMs, garantir, sobre, doc, escrever, anexar, baixar, aceito, tiposAceitos, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, recusada: () => ativo() && recusada, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
       aoEvento: f => { aoEvento = f; }, aoConexao: f => { aoConexao = f; } };
   })();
 
@@ -397,7 +429,7 @@ const Dados = (() => {
   const tirar = id => { const v = saida(), ok = v.some(i => i.id === id && !i.indo); if (ok) guardar(v.filter(i => i.id !== id)); return ok; };
   const trocar = (id, campos) => guardar(saida().map(i => i.id === id ? { ...i, ...campos } : i));
   async function enviar(jaja = false) {
-    if (enviando || !temAcesso() || Srv.pausado()) return;
+    if (enviando || !temAcesso() || Srv.pausado() || Srv.recusada()) return;
     enviando = true;
     let mudou = false;
     try {
@@ -422,7 +454,7 @@ const Dados = (() => {
             } else await gravar(`${pasta}/${i.projeto}/${i.id}.json`, pasta === 'conversa' ? fala : i.evento, `${pasta} ${i.projeto}/${i.id}`, { keepalive: jaja });
             break;
           } catch (e) {
-            if ([403, 422, 507].includes(e.status) && Srv.ativo()) { trocar(id, { indo: false, falhou: true, recusado: true, ...motivoRecusa(e) }); break; }   // o servidor recusou o texto: não repete
+            if ([403, 422].includes(e.status) && Srv.ativo()) { trocar(id, { indo: false, falhou: true, recusado: true, ...motivoRecusa(e) }); break; }   // o servidor recusou o texto: não repete
             if (e.status === 422) break;               // já tinha chegado
             if (e.status === 409 && t < 8) { await new Promise(r => setTimeout(r, 600 * (t + 1) + Math.random() * 400)); continue; }  // outra gravação ao mesmo tempo
             trocar(id, { indo: false, falhou: true, falhouEm: Date.now() }); throw e;
@@ -496,6 +528,7 @@ const Dados = (() => {
     if (Srv.ativo()) {
       for (let t = 0; ; t++) {
         const a = await Srv.doc('projetos'), lista = Array.isArray(a?.conteudo) ? a.conteudo : [];
+        if (lista.some(p => p.id === id)) return;   // a resposta do PUT anterior se perdeu e o projeto já está lá: não duplica
         try { await Srv.escrever('projetos', [...lista, { id, nome }], a ? a.versao : null); return; }
         catch (e) { if (e.status !== 409 || t >= 4) throw e; await new Promise(r => setTimeout(r, 400 * (t + 1))); }
       }

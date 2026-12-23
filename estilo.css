@@ -225,3 +225,5 @@ body.cel .toast.ok{top:max(10px,env(safe-area-inset-top));bottom:auto}
 body.cel[data-vista=painel] #tiles{order:1}body.cel[data-vista=painel] #s-use{order:2}body.cel[data-vista=painel] #env{order:3}body.cel[data-vista=painel] #frentes{order:4}body.cel[data-vista=painel] #rodape{order:6}body.cel[data-vista=painel] #servidor{order:7}
 body.cel .conversa:not(.aberta){min-width:0;width:auto;right:12px;left:auto}body.cel .conversa:not(.aberta) .cv-seta{display:none}
 }
+
+#fora{max-width:30rem;display:grid;gap:12px;padding:20px}#fora p{margin:0}#fora .go{justify-self:start}body.fora #app>:not(#rodape):not(#servidor){display:none}body.fora.cel[data-vista] #rodape{display:flex}body.fora.cel[data-vista] #servidor{display:grid}
