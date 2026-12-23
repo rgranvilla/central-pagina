@@ -831,7 +831,7 @@ function equipe() {
     s.style.background = COR(i); t.append(el('b', '', quem(d)), el('span', '', f)); x.title = `${quem(d)}: ${f}`; x.append(s, t); return x;
   }));
 }
-function mostrar(dentro) { $('fora').hidden = true; document.body.classList.remove('fora'); $('entrar').hidden = dentro; $('esqueleto').hidden = true; $('app').hidden = $('ask').hidden = !dentro; $('fab').hidden = !dentro || cel.matches; dentroAgora = dentro; acomodar(); barra(); }
+function mostrar(dentro) { $('fora').hidden = true; document.body.classList.remove('fora'); if (!dentro) entReset(); porta(!dentro); $('esqueleto').hidden = true; $('app').hidden = $('ask').hidden = !dentro; $('fab').hidden = !dentro || cel.matches; dentroAgora = dentro; acomodar(); barra(); }
 /* painel da esquerda (a partir de 1280 px): os mesmos blocos, com os mesmos ids, são levados para dentro dele; abaixo disso voltam ao lugar */
 function acomodar() {
   const p = $('painel'), quer = larga.matches && dentroAgora; p.hidden = !quer;
@@ -910,7 +910,8 @@ async function ler(forcar) {
       Fonte.falhas++; Fonte.proxima = Date.now() + esperaDepoisDeFalha(Fonte.falhas); Fonte.parada = !!recusa;   // recusado: não insiste até a chave ou o endereço mudar
       if (!D) foraDoAr(recusa); else if (recusa === 'chave') estado('O servidor não aceitou a chave. Confira em Servidor da Central.', true); else if (recusa) estado('O servidor não aceita o endereço desta página.', true);
     } else if (e.status === 401 || (!D && [403, 404].includes(e.status) && !e.limite)) {
-      localStorage.removeItem(Dados.CHAVE); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0 }); mostrar(false);
+      localStorage.removeItem(Dados.CHAVE); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0 }); mostrar(false); entVista('reserva');
+      resMsg(...(e.status === 401 ? ['A chave não vale ou venceu.', 'Cole outra.'] : ['Essa chave não abre o repositório.', 'Confira o acesso a Contents, com leitura e escrita.']));
       estado(e.status === 401 ? 'A chave não vale ou venceu. Cole outra.' : 'Essa chave não abre o repositório. Confira o acesso a Contents, com leitura e escrita.', true);
     } else if (e.limite) {   // o GitHub mandou parar: nada de insistir antes da hora (ou, sem hora, de 10 em 10 min)
       Fonte.falhas++; Fonte.limite = { volta: e.volta || null };
@@ -925,15 +926,15 @@ async function ler(forcar) {
 /* Servidor ligado e sem resposta na abertura (ou chave recusada): a página não volta ao GitHub; diz o que houve e deixa tentar de novo
    e abrir "Servidor da Central" (o rodapé fica à mostra, o resto do app não). */
 function foraDoAr(recusa) {
-  $('esqueleto').hidden = true; $('entrar').hidden = true; $('fora').hidden = false; $('app').hidden = false; document.body.classList.add('fora');
+  $('esqueleto').hidden = true; porta(false); $('fora').hidden = false; $('app').hidden = false; document.body.classList.add('fora');
   $('fora-txt').textContent = recusa === 'origem' ? 'O servidor da Central não aceita o endereço desta página. Abra a Central pelo endereço do servidor.' : recusa ? 'O servidor da Central não aceitou a chave. Troque a chave em "Servidor da Central", mais abaixo.' : 'O servidor da Central está fora do ar. Tentando de novo…';
   $('fora-tentar').hidden = recusa;
 }
 $('fora-tentar').onclick = () => { $('fora-txt').textContent = 'Tentando agora…'; Dados.servidor.tentar(); ler(true); };
-function iniciar() {
+function iniciar(jaLigado) {
   if (!Dados.temAcesso()) { mostrar(false); return; }
-  $('entrar').hidden = true; Fonte.inicio = Date.now(); $('esqueleto').classList.remove('parado'); $('esqueleto').hidden = false; estado('Lendo a Central…');
-  Dados.servidor.ligar();   // sem servidor configurado, não faz nada; antes da primeira leitura, que com ele ligado divide a mesma carga
+  porta(false); Fonte.inicio = Date.now(); $('esqueleto').classList.remove('parado'); $('esqueleto').hidden = false; estado('Lendo a Central…');
+  if (!jaLigado) Dados.servidor.ligar();   // (a entrada já ligou ao configurar) sem servidor configurado, não faz nada; antes da primeira leitura, que com ele ligado divide a mesma carga
   ler(true); Dados.enviar();
 }
 /* o que chega pelo fluxo do servidor entra na hora: a conversa, as respostas e a voz não esperam a leitura periódica */
@@ -977,7 +978,7 @@ $('servidor').onsubmit = async e => {
 };
 $('srv-desligar').onclick = () => {
   Dados.servidor.esquecer(); $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor();
-  if (!Dados.temAcesso()) { D = null; fecharServidor(); mostrar(false); estado('Servidor desligado. Informe a chave do GitHub para continuar.'); return; }   // sem chave do GitHub não há de onde ler: pede a chave
+  if (!Dados.temAcesso()) { D = null; fecharServidor(); mostrar(false); entMsg('info', '', 'Servidor desligado neste aparelho. Informe a chave da Central para voltar.'); estado('Servidor desligado. Informe a chave da Central para continuar.'); return; }   // sem chave do GitHub não há de onde ler: pede a chave
   pintarEstado(); ler(true); dizer('Servidor desligado. A página volta a usar só o GitHub.');
 };
 /* resposta que ficou na fila: antes de gravar, confere se outra sessão mexeu no cartão enquanto ela esperava */
@@ -990,11 +991,79 @@ Dados.aoConferir(i => {
   return { em: isNaN(t) ? Date.now() : t, por: ult0?.[2] || '' };
 });
 Dados.aoMudar(() => { redesenhar(); pintarEstado(); ler(true); });
-$('entrar').onsubmit = e => { e.preventDefault(); localStorage.setItem(Dados.CHAVE, $('chave').value.trim()); $('chave').value = ''; iniciar(); };
+/* ---------- a porta: entrar com a chave da Central; a reserva do GitHub é a exceção (só leitura) ---------- */
+const PADRAO = 'https://central.devtrails.com.br', ESPERA_TESTE = 20000;
+const ent = { vista: 'chave', fase: 'vazio', alterar: false, end: '', ocupado: false, timer: 0 };   // fase: vazio | testando | recusada | fora | aviso
+const semEsquema = u => u.replace(/^https:\/\//, ''), padraoEnd = () => Dados.servidor.mesmaOrigem() || PADRAO;
+const hostDe = u => { try { return new URL(u).host; } catch { return u; } };
+/* o cérebro do cabeçalho é um só: na entrada ele vem para o cartão (pequeno) e volta ao cabeçalho quando a pessoa entra */
+function cerebro(naPorta) { const b = $('brain'); if (naPorta) $('ent-cer').append(b); else document.querySelector('.brand').prepend(b); }
+function porta(on) { cerebro(on); $('porta').hidden = !on; document.body.classList.toggle('entrando', on); if (!on) clearTimeout(ent.timer); }
+function entReset() {
+  clearTimeout(ent.timer); Object.assign(ent, { vista: 'chave', fase: 'vazio', alterar: false, ocupado: false, end: Dados.servidor.endereco() || padraoEnd() });
+  $('ent-chave').value = ''; $('chave').value = ''; ['ent-chave', 'chave'].forEach(i => { $(i).type = 'password'; }); ['ent-ver', 'res-ver'].forEach(i => { $(i).textContent = 'Mostrar'; $(i).setAttribute('aria-pressed', 'false'); });
+  entMsg('', ''); resMsg(); pintarPorta();
+}
+/* o aviso sai sempre num elemento novo: o leitor de tela anuncia o que aparece, não o que muda de texto */
+function aviso(id, tipo, forte, resto) {
+  const n = el('div', 'ent-msg' + (tipo ? ' ' + tipo : '')); n.id = id; n.hidden = !(forte || resto);
+  if (forte) n.append(el('b', '', forte), ' '); n.append(resto || ''); n.setAttribute('role', tipo === 'err' ? 'alert' : 'status'); $(id).replaceWith(n);
+}
+function entMsg(tipo, forte, resto) { aviso('ent-msg', tipo, forte, resto); $('ent-dica').hidden = !!(forte || resto); }
+function resMsg(forte, resto) { aviso('res-msg', 'err', forte, resto); }
+function pintarPorta() {
+  const chave = ent.vista === 'chave', testando = ent.fase === 'testando', fora = ent.fase === 'fora', bt = $('ent-ir');
+  $('entrada').hidden = !chave; $('entrar').hidden = chave; $('ent-sub').textContent = chave ? 'Entre para ver a sua mesa' : 'Reserva do GitHub';
+  const cer = $('brain'), cinza = chave && fora; if (cer.classList.contains('cinza') !== cinza) { cer.classList.toggle('cinza', cinza); cer.dispatchEvent(new Event('tema')); }
+  const f = $('ent-chave').parentNode; f.classList.toggle('err', ent.fase === 'recusada'); f.classList.toggle('off', testando); $('ent-chave').readOnly = testando; $('ent-ver').disabled = testando;
+  bt.classList.toggle('espera', testando); bt.setAttribute('aria-disabled', testando); bt.replaceChildren(...(testando ? [el('span', 'ent-spin'), 'Conferindo a chave…'] : [fora ? 'Tentar agora' : 'Entrar']));
+  $('ent-end-grp').hidden = !ent.alterar; $('ent-srv').hidden = ent.alterar;
+  $('ent-host').textContent = hostDe(ent.end); $('ent-dot').classList.toggle('warn', fora); $('ent-alterar').setAttribute('aria-expanded', ent.alterar);
+  const alt = $('ent-alt'), r = $('ent-reserva'); alt.classList.toggle('hi', fora); r.setAttribute('aria-disabled', testando);
+  const dica = $('ent-alt-dica'); dica.hidden = !(ent.fase === 'vazio' || fora); dica.textContent = fora ? 'Mostra a cópia guardada enquanto o servidor não volta.' : 'Para quando o servidor estiver fora do ar.';
+}
+function entVista(v) {
+  clearTimeout(ent.timer); ent.vista = v; pintarPorta();
+  if (v === 'reserva') $('chave').focus({ preventScroll: true }); else { $('ent-chave').focus({ preventScroll: true }); if (ent.fase === 'fora') agendarTeste(); }
+}
+const agendarTeste = () => { clearTimeout(ent.timer); ent.timer = setTimeout(() => conferir(true), ESPERA_TESTE); };
+const enderecoDigitado = () => { const v = $('ent-end').value.trim(); return v && !/^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? 'https://' + v : v; };
+async function conferir(auto) {
+  if (ent.ocupado || ent.vista !== 'chave' || $('porta').hidden) return;
+  clearTimeout(ent.timer);
+  const S = Dados.servidor, chave = $('ent-chave').value.trim(); if (ent.alterar) ent.end = enderecoDigitado();
+  if (!chave) { ent.fase = 'recusada'; entMsg('err', 'Falta a chave.', 'Cole a chave da Central no campo.'); pintarPorta(); $('ent-chave').focus(); return; }
+  ent.ocupado = true; if (!auto) { ent.fase = 'testando'; entMsg('', ''); pintarPorta(); }
+  const erro = await S.testar(ent.end, chave), st = S.testeStatus();
+  ent.ocupado = false; if ($('porta').hidden || ent.vista !== 'chave') return;
+  if (!erro) {
+    if (!S.configurar(ent.end, chave)) { ent.fase = 'aviso'; entMsg('err', 'Não consegui guardar a chave.', 'Tente de novo.'); pintarPorta(); return; }
+    $('ent-chave').value = ''; ent.fase = 'vazio'; iniciar(true); return;   // a chave segue só para o `Srv`, que a guarda
+  }
+  if (st === null) { ent.fase = 'aviso'; ent.alterar = true; entMsg('err', 'O endereço do servidor não vale.', 'Confira se está completo.'); pintarPorta(); $('ent-end').focus(); return; }
+  if (st === 401) { ent.fase = 'recusada'; entMsg('err', 'O servidor não aceitou esta chave.', 'Confira se copiou inteira e tente de novo.'); }
+  else if (st === 403) { ent.fase = 'recusada'; entMsg('err', 'Esta chave não tem permissão.', 'Confira se é a chave de dono.'); }
+  else if (st === 429) { ent.fase = 'aviso'; entMsg('warn', 'Muitas tentativas.', 'Espere um instante e tente de novo.'); }
+  else if (st === 0 || st >= 500) { ent.fase = 'fora'; entMsg('warn', 'O servidor não respondeu.', `A chave não foi conferida. Tento de novo, sozinha, a cada ${ESPERA_TESTE / 1000} s.`); agendarTeste(); }
+  else { ent.fase = 'aviso'; entMsg('warn', 'O servidor não aceitou o pedido.', 'A chave não foi conferida. Tente de novo.'); }
+  pintarPorta(); if (!auto) $('ent-chave').focus({ preventScroll: true });
+}
+$('entrada').onsubmit = e => { e.preventDefault(); conferir(false); };
+const verSenha = (campo, botao) => { const c = $(campo), v = c.type === 'password'; c.type = v ? 'text' : 'password'; $(botao).textContent = v ? 'Ocultar' : 'Mostrar'; $(botao).setAttribute('aria-pressed', v); };
+$('ent-ver').onclick = () => verSenha('ent-chave', 'ent-ver'); $('res-ver').onclick = () => verSenha('chave', 'res-ver');
+$('ent-alterar').onclick = () => { ent.alterar = true; $('ent-end').value = semEsquema(ent.end); pintarPorta(); $('ent-end').focus(); };
+$('ent-padrao').onclick = () => { $('ent-end').value = semEsquema(padraoEnd()); $('ent-end').focus(); };
+$('ent-reserva').onclick = () => { if (!ent.ocupado) entVista('reserva'); };
+$('res-voltar').onclick = () => { resMsg(); entVista('chave'); };
+$('entrar').onsubmit = e => {
+  e.preventDefault(); const v = $('chave').value.trim();
+  if (!v) { resMsg('Falta a chave.', 'Cole a chave de acesso do GitHub.'); $('chave').focus(); return; }
+  localStorage.setItem(Dados.CHAVE, v); $('chave').value = ''; iniciar();
+};
 $('sair').onclick = async () => {
   await Dados.enviar(true);
   if (Dados.saida().some(i => !i.foi)) { dizer('Há resposta ainda não enviada. Tente de novo com conexão.'); return; }
-  localStorage.removeItem(Dados.CHAVE); Dados.servidor.esquecer(); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0, lidoEm: 0 }); mostrar(false); estado('Chave esquecida neste aparelho.');
+  localStorage.removeItem(Dados.CHAVE); Dados.servidor.esquecer(); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0, lidoEm: 0 }); mostrar(false); entMsg('info', '', 'Chave esquecida neste aparelho.'); estado('Chave esquecida neste aparelho.');
 };
 /* a cada segundo: refaz a contagem da faixa e tenta ler quando a hora da próxima tentativa chega.
    Com a voz ligada lê a cada 4 s, inclusive em outra aba; sem ela, a cada 20 s com a aba à vista. */

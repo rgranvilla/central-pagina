@@ -407,19 +407,20 @@ const Dados = (() => {
       });
     }
     /* testa endereço e chave antes de guardar: devolve null se está tudo certo, ou a frase para a pessoa */
-    let ultimoTesteMs = 0;
+    let ultimoTesteMs = 0, ultimoStatus = null;   // ultimoStatus: o que a última prova respondeu (0 = sem resposta; null = nem chegou a perguntar)
     async function testar(end, ch) {
-      const e = normalizar(end || mesmaOrigem()); if (!e) return 'Confira o endereço (começa com https://).'; if (!(ch || '').trim()) return 'Falta a chave.';
-      const t0 = performance.now();
+      ultimoStatus = null; const e = normalizar(end || mesmaOrigem()); if (!e) return 'Confira o endereço (começa com https://).'; if (!(ch || '').trim()) return 'Falta a chave.';
+      const t0 = performance.now(); ultimoStatus = 0;
       try {
         const r = await fetch(e + '/v1/docs/vista', { cache: 'no-store', signal: AbortSignal.timeout(10000), headers: { Authorization: `Bearer ${ch.trim()}` } });
+        ultimoStatus = r.status;
         if (r.ok || r.status === 404) { ultimoTesteMs = Math.round(performance.now() - t0); return null; }
         return r.status === 401 ? 'A chave não vale.' : r.status === 403 ? 'Essa chave não tem permissão.' : r.status === 429 ? 'Muitas tentativas. Tente de novo em instantes.' : 'O servidor não aceitou. Tente de novo.';
       } catch { return 'Não consegui falar com o servidor.'; }
     }
     const configurar = (end, ch) => { const e = normalizar(end || mesmaOrigem()); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); localStorage.setItem(SRV_DESDE, new Date().toISOString()); ligar(); return true; };
     const esquecer = () => { localStorage.removeItem(SRV_END); localStorage.removeItem(SRV_CHAVE); localStorage.removeItem(SRV_DESDE); parar(); };
-    return { ativo, endereco, mesmaOrigem, tentar, testeMs: () => ultimoTesteMs, garantir, sobre, doc, escrever, anexar, baixar, aceito, tiposAceitos, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, recusada: () => ativo() && recusada, aoReligar: f => { aoReligar = f; }, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
+    return { ativo, endereco, mesmaOrigem, tentar, testeMs: () => ultimoTesteMs, testeStatus: () => ultimoStatus, garantir, sobre, doc, escrever, anexar, baixar, aceito, tiposAceitos, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, recusada: () => ativo() && recusada, aoReligar: f => { aoReligar = f; }, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
       aoEvento: f => { aoEvento = f; }, aoConexao: f => { aoConexao = f; } };
   })();
 
