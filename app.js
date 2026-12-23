@@ -206,13 +206,16 @@ function cartao(f) {
   const l1 = el('span', 'fr-l'); l1.append(t, el('span', 'vez ' + (f.off ? '' : s.vez[0]), f.off ? 'desabilitada' : s.vez[1])); x.append(l1, el('small', '', s.texto));
   const e = btn('est', f.estrela ? '★' : '☆', () => marcar(f, 'prioridade', !f.estrela, f.estrela ? `${f.nome}: sem prioridade.` : `${f.nome}: prioridade.`)); e.id = 'prioridade-' + f.k; e.setAttribute('aria-pressed', !!f.estrela); e.setAttribute('aria-label', 'Prioridade: ' + f.nome);
   const w = btn('sw', '', () => marcar(f, 'fora', !f.off, f.off ? `${f.nome}: habilitada.` : `${f.nome}: desabilitada. Os pedidos dela saíram da tela.`)); w.id = 'fora-' + f.k; w.setAttribute('role', 'switch'); w.setAttribute('aria-checked', !f.off); w.setAttribute('aria-label', 'Mostrar a frente ' + f.nome); w.append(el('i'));
-  d.append(x, e, w);
+  const comFim = fim?.k !== f.k && f.id !== GERAL;   // com "Marcar como concluída": o botão, a estrela e a chave dividem a 2ª linha (a estrela e a chave descem se faltar largura); sem ele, estrela e chave ficam à direita das contagens
+  if (comFim) {
+    const b = btn('lk fim', 'Marcar como concluída', () => { fim = { k: f.k, feito: '', ficou: '' }; frentes(); $('fim-feito')?.focus(); }); b.id = 'concluir-' + f.k;
+    const fa = el('div', 'fa'), fb = el('div', 'fb'); fb.append(e, w); fa.append(b, fb); d.append(x, fa);
+  } else { d.classList.add('sf'); d.append(x, e, w); }
   if (s.et && !f.off) {
     const m = (Date.now() - Date.parse(s.et.inicio)) / 60000, z = el('div', 'et'), l = el('span'); l.append(el('span', '', s.et.nome), el('span', 'n', dur(m) + (s.et.previsto ? ` de ${dur(s.et.previsto)}` : ''))); z.append(l);
     if (s.et.previsto) { const g = el('i', 'pg'), y = el('i'); y.style.width = Math.min(97, m / s.et.previsto * 100) + '%'; g.append(y); z.append(g); } d.append(z);
   }
   if (fim?.k === f.k) d.append(formFim(f, s));
-  else if (f.id !== GERAL) { const b = btn('lk fim', 'Marcar como concluída', () => { fim = { k: f.k, feito: '', ficou: '' }; frentes(); $('fim-feito')?.focus(); }); b.id = 'concluir-' + f.k; d.append(b); }
   return d;
 }
 /* ---------- concluir e reabrir uma frente ---------- */
