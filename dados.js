@@ -1,57 +1,11 @@
 'use strict';
-/* Leitura e gravação no repositório privado. A página grava em respostas/, conversa/, vista.json e projetos.json;
-   as sessões gravam em estado/, painel/, pesquisas/ e lidas/. frentes/ é dos dois: a página só muda o `fim` (concluir e
-   reabrir), sempre com o sha lido na hora, e repete se outra gravação passar na frente. */
+/* Leitura e gravação pelo servidor da Central. A página não fala mais com o GitHub: sem a chave do servidor, não lê nem grava nada. */
 const Dados = (() => {
-  // No GitHub Pages o dono do repositório é o primeiro nome do endereço; em outro endereço (o servidor próprio) é fixo.
-  const DONO = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'rgranvilla', REPO = 'central', RAMO = 'dados';
   const CHAVE = 'central.chave', SAIDA = 'central.saida', VISTA = 'central.vista', DESFAZER = 10000;
-  const API = 'https://api.github.com';
-
-  /* Limite de leituras do GitHub: a hora de volta só vem do cabeçalho (X-RateLimit-Reset em segundos, ou Retry-After).
-     Se o navegador não deixar ler, `volta` fica nulo e a página diz que não sabe; nunca inventa hora. */
-  let ultimoLimite = null;
-  const lerLimite = r => {
-    const rest = r.headers.get('x-ratelimit-remaining'), reset = r.headers.get('x-ratelimit-reset');
-    if (rest !== null && reset !== null) ultimoLimite = { restante: +rest, volta: +reset * 1000, em: Date.now() };
-  };
-  function limiteDe(r) {
-    const ra = r.headers.get('retry-after'), rest = r.headers.get('x-ratelimit-remaining'), reset = r.headers.get('x-ratelimit-reset');
-    if (r.status !== 429 && r.status !== 403) return {};
-    if (ra && +ra >= 0) return { limite: true, volta: Date.now() + +ra * 1000 };
-    if (rest === '0' && reset) return { limite: true, volta: +reset * 1000 };
-    return r.status === 429 ? { limite: true, volta: ultimoLimite && ultimoLimite.restante <= 0 && ultimoLimite.volta > Date.now() ? ultimoLimite.volta : null } : {};
-  }
-  async function pedir(url, opcoes = {}) {
-    const r = await fetch(API + url, {
-      ...opcoes, cache: 'no-store', signal: AbortSignal.timeout(20000),
-      headers: { Authorization: `Bearer ${localStorage.getItem(CHAVE)}`, Accept: 'application/vnd.github+json' },
-    });
-    lerLimite(r);
-    if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status, ...limiteDe(r) });
-    // resposta 200 cortada no caminho: é falha de rede (a leitura seguinte repete), não erro da página
-    try { return await r.json(); } catch { throw Object.assign(new Error('GitHub: resposta cortada'), { status: 502 }); }
-  }
-  async function graphql(query) {
-    const r = await pedir('/graphql', { method: 'POST', body: JSON.stringify({ query }) });
-    if (!r.data || !r.data.repository) {
-      // Só é falta de acesso quando o GitHub diz isso. Consulta que estourou o tempo também volta 200 sem dados:
-      // tratar como 404 apagava a chave na primeira leitura. Qualquer outro erro é de rede e a leitura repete.
-      const tipos = (r.errors || []).map(e => e.type);
-      const semAcesso = tipos.some(t => t === 'NOT_FOUND' || t === 'FORBIDDEN') || (r.data && r.data.repository === null && !tipos.length);
-      throw Object.assign(new Error(semAcesso ? 'sem acesso' : 'GitHub: consulta sem resposta'), { status: tipos.includes('RATE_LIMITED') ? 429 : semAcesso ? 404 : 502, ...(tipos.includes('RATE_LIMITED') ? { limite: true, volta: ultimoLimite && ultimoLimite.volta > Date.now() ? ultimoLimite.volta : null } : {}) });
-    }
-    return r.data.repository;
-  }
-  const b64 = t => { let s = ''; for (const c of new TextEncoder().encode(t)) s += String.fromCharCode(c); return btoa(s); };
+  /* CHAVE: a chave antiga do GitHub. Não dá mais acesso; só é lida para ser esquecida e para avisar que não vale. */
   const json = (t, padrao) => { try { return JSON.parse(t) ?? padrao; } catch { return padrao; } };
-  const semJson = n => n.replace(/\.json$/, '');
+  const FALAS = 150;   // quantas falas de cada conversa a página guarda
 
-  const repo = corpo => `{repository(owner:${JSON.stringify(DONO)},name:"${REPO}"){${corpo}}}`;
-  const versao = async () => (await graphql(repo(`ref(qualifiedName:"refs/heads/${RAMO}"){target{oid}}`))).ref?.target.oid;
-
-  /* A conversa vem em duas etapas: os nomes de todas as mensagens e, só das últimas, o texto que ainda não foi lido
-     (guardado pelo oid, que não muda). Ler o texto de todas numa consulta só passou a estourar o tempo do GitHub (504). */
   /* o que a pessoa lê quando o servidor recusa uma mensagem (o texto técnico vai à parte, para o tooltip) */
   function motivoRecusa(e) {
     const tecnico = e.detalhe || `erro ${e.status}`;
@@ -64,67 +18,13 @@ const Dados = (() => {
   }
   /* ordem da conversa: pela hora do servidor quando a fala veio dele (a sessão escolhe o id, não a hora do servidor) */
   const ordem = (id, m) => `${m.srvEm || m.em || ''} ${id}`;
-  const FALAS = 150, POR_PEDIDO = 50, lidos = new Map();
-  async function falas(entradas) {
-    const ultimas = [...entradas].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).slice(-FALAS);
-    const faltam = ultimas.filter(e => e.oid && !lidos.has(e.oid));
-    for (let i = 0; i < faltam.length; i += POR_PEDIDO) {
-      const lote = faltam.slice(i, i + POR_PEDIDO);
-      const r = await graphql(repo(lote.map((e, n) => `a${n}:object(oid:"${e.oid}"){... on Blob{text}}`).join(' ')));
-      lote.forEach((e, n) => lidos.set(e.oid, json(r[`a${n}`]?.text, null)));
-    }
-    return ultimas.map(e => [semJson(e.name), lidos.get(e.oid)]).filter(e => e[1]);
-  }
-
-  async function tudo() {
-    if (Srv.ativo()) { await Srv.garantir(); return Srv.sobre({}); }   // ligado, a página lê só do servidor
-    const texto = '... on Blob{text}', pasta = dentro => `... on Tree{entries{name object{${dentro}}}}`;
-    const o = (nome, caminho, dentro) => `${nome}:object(expression:"${RAMO}:${caminho}"){${dentro}}`;
-    const dois = pasta(pasta(texto));
-    const r = await graphql(repo([
-      `ref(qualifiedName:"refs/heads/${RAMO}"){target{oid}}`,
-      o('projetos', 'projetos.json', 'oid ' + texto), o('frentes', 'frentes', pasta(texto)),
-      o('vista', 'vista.json', texto), o('topicos', 'topicos', pasta(texto)),
-      o('estado', 'estado', dois), o('painel', 'painel', dois), o('respostas', 'respostas', dois), o('pesquisas', 'pesquisas', dois),
-      o('lidas', 'lidas', pasta('... on Tree{entries{name}}')), o('conversa', 'conversa', pasta('... on Tree{entries{name oid}}')), o('audio', 'audio', pasta('... on Tree{entries{name}}')),
-    ].join(' ')));
-    const arquivos = t => (t?.entries || []).map(e => [semJson(e.name), json(e.object?.text, null)]).filter(e => e[1]);
-    const conversa = {};
-    for (const e of r.conversa?.entries || []) conversa[semJson(e.name)] = await falas(e.object?.entries || []);
-    const porProjeto = (t, f) => Object.fromEntries((t?.entries || []).map(e => [semJson(e.name), f(e.object)]));
-    const d = {
-      versao: r.ref?.target.oid, projetos: json(r.projetos?.text, []), projetosOid: r.projetos?.oid,
-      marcas: json(r.vista?.text, {}).marcas || [],
-      frentes: porProjeto(r.frentes, x => json(x?.text, [])), topicos: porProjeto(r.topicos, x => json(x?.text, [])),
-      estado: porProjeto(r.estado, arquivos), painel: porProjeto(r.painel, x => Object.fromEntries(arquivos(x))),
-      respostas: porProjeto(r.respostas, arquivos), pesquisas: porProjeto(r.pesquisas, arquivos), conversa,
-      audio: porProjeto(r.audio, x => (x?.entries || []).map(e => e.name)),
-      lidas: porProjeto(r.lidas, x => new Set((x?.entries || []).map(e => semJson(e.name)))),
-    };
-    return d;
-  }
-
-  async function arquivo(caminho, tipo) {
-    if (Srv.ativo() && /^anexos\//.test(caminho)) {
-      try { return await Srv.baixar(caminho, tipo); }
-      catch (e) { if (e.status !== 404 || !localStorage.getItem(CHAVE)) throw e; }   // anexo antigo, que ficou no GitHub
-    }
-    const r = await fetch(`${API}/repos/${DONO}/${REPO}/contents/${caminho.split('/').map(encodeURIComponent).join('/')}?ref=${RAMO}`, {
-      cache: 'force-cache', headers: { Authorization: `Bearer ${localStorage.getItem(CHAVE)}`, Accept: 'application/vnd.github.raw' } });
-    if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status, ...limiteDe(r) });
-    return new Blob([await r.arrayBuffer()], { type: tipo || r.headers.get('content-type') || '' });
-  }
-  const audio = (projeto, nome) => arquivo(`audio/${projeto}/${nome}`, 'audio/mp4');
-  /* anexo da conversa: sobe na hora (não fica na caixa de saída, que mora no localStorage). Devolve o que vai na mensagem.
-     Ligado o servidor, ele dá o nome do arquivo guardado; sem ele, o nome é `sufixo + nome` no GitHub. */
-  async function anexar(projeto, nome, file, sufixo = '', idem) {
-    if (Srv.ativo()) return Srv.anexar(projeto, nome, file, idem);
-    const caminho = `anexos/${projeto}/${sufixo}${nome}`;
-    const b64 = await new Promise((ok, erro) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = erro; f.readAsDataURL(file); });
-    await pedir(`/repos/${DONO}/${REPO}/contents/${caminho.split('/').map(encodeURIComponent).join('/')}`, {
-      method: 'PUT', body: JSON.stringify({ message: `anexo ${caminho}`, branch: RAMO, content: b64 }) });
-    return { caminho, tipo: file.type || 'application/octet-stream', tamanho: file.size };
-  }
+  const semServidor = () => Object.assign(new Error('sem a chave do servidor'), { status: 401 });
+  const tudo = async () => { if (!Srv.ativo()) throw semServidor(); await Srv.garantir(); return Srv.sobre({}); };   // a página lê só do servidor
+  /* anexo: só pelo servidor. O arquivo antigo que ficou no GitHub e o áudio gravado no Mac (aposentado em 22/12) não são mais lidos. */
+  const arquivo = (caminho, tipo) => Srv.ativo() && /^anexos\//.test(caminho) ? Srv.baixar(caminho, tipo) : Promise.reject(Object.assign(new Error('arquivo fora do servidor'), { status: 404 }));
+  const audio = () => Promise.reject(Object.assign(new Error('áudio antigo não é lido'), { status: 404 }));
+  /* anexo da conversa: sobe na hora (não fica na caixa de saída, que mora no localStorage). O servidor dá o nome do arquivo guardado. */
+  const anexar = (projeto, nome, file, sufixo = '', idem) => Srv.ativo() ? Srv.anexar(projeto, nome, file, idem) : Promise.reject(semServidor());
   /* a frase para a pessoa quando o anexo não sobe */
   function motivoAnexo(e) {
     if (e.status === 413) return 'O anexo passa de 10 MB.';
@@ -136,20 +36,15 @@ const Dados = (() => {
     if (e.status === 507) return 'O servidor está sem espaço. O anexo não subiu.';
     return 'O anexo não subiu. Confira a conexão e tente de novo.';
   }
-  const gravar = (caminho, conteudo, mensagem, extra = {}) => pedir(`/repos/${DONO}/${REPO}/contents/${caminho}`, {
-    method: 'PUT', ...(extra.keepalive ? { keepalive: true } : {}),
-    body: JSON.stringify({ message: mensagem, branch: RAMO, content: b64(JSON.stringify(conteudo)), ...(extra.sha ? { sha: extra.sha } : {}) }),
-  });
-
   /* ---------- Transporte do servidor (todos os caminhos: conversa, respostas, lidas, estado, frentes, topicos, painel, pesquisas, projetos, vista e anexos) ----------
-     Ligado só quando há endereço e chave do servidor neste aparelho; sem eles, nada daqui roda e a página fala só com o
-     GitHub. Ligado, a página lê e grava tudo por ele (o áudio gravado no Mac foi aposentado, decisão do dono em 22/12: com o servidor ligado a voz é só a gerada na página e `audio/` do GitHub não é lido). Carga inicial por GET /v1/docs?prefixo=, depois o fluxo GET /v1/eventos lido com fetch (a chave vai no
+     Ligado só quando há endereço e chave do servidor neste aparelho; sem eles, nada daqui roda e a página só pede a chave. Ligado, a página lê e grava tudo por ele (o áudio gravado no Mac foi aposentado, decisão do dono em 22/12: a voz é só a gerada na página). Carga inicial por GET /v1/docs?prefixo=, depois o fluxo GET /v1/eventos lido com fetch (a chave vai no
      cabeçalho, nunca na URL; por isso não é EventSource). O evento só traz o caminho: o documento é buscado em seguida. */
   const SRV_END = 'central.servidor.endereco', SRV_CHAVE = 'central.servidor.chave', SRV_DESDE = 'central.servidor.desde';
   const Srv = (() => {
     /* quantos trechos tem o caminho de cada pasta: PASTA/PROJETO/ID (3), lidas/PROJETO/NOME/ID (4), frentes/PROJETO (2), projetos e vista (1) */
-    const FORMA = { conversa: 3, respostas: 3, estado: 3, pesquisas: 3, painel: 3, lidas: 4, frentes: 2, topicos: 2, projetos: 1, vista: 1 };
-    const PASTAS = Object.keys(FORMA), LISTAS = PASTAS.filter(p => FORMA[p] > 1), VIDA = 60000;   // sem sinal por ~60 s: reconecta (o servidor manda um a cada 25 s)
+    const FORMA = { conversa: 3, respostas: 3, estado: 3, pesquisas: 3, painel: 3, arquitetura: 3, lidas: 4, frentes: 2, topicos: 2, projetos: 1, vista: 1 };
+    /* arquitetura/ não entra na carga da abertura: a página a lê quando a área abre (carregarPasta); o fluxo de eventos já entrega o que muda */
+    const SOB_DEMANDA = ['arquitetura'], PASTAS = Object.keys(FORMA), LISTAS = PASTAS.filter(p => FORMA[p] > 1 && !SOB_DEMANDA.includes(p)), VIDA = 60000;   // sem sinal por ~60 s: reconecta (o servidor manda um a cada 25 s)
     const TIPOS = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', json: 'application/json' };   // o que o servidor aceita como anexo
     const extensao = n => (/\.([A-Za-z0-9]+)$/.exec(n || '') || [])[1]?.toLowerCase() || '';
     const vazio = () => Object.fromEntries(PASTAS.map(p => [p, FORMA[p] === 1 ? null : {}]));
@@ -209,8 +104,9 @@ const Dados = (() => {
     }
     /* Carga paginada: segue `proximo` até o fim (mesmo prefixo, `cursor=`), por pasta e em paralelo. `primeira` resolve quando
        a primeira página de cada pasta chegou: a página já desenha a conversa e as páginas seguintes entram conforme chegam. */
+    const sobDemanda = {};
     function carregar() {
-      let abrir; primeira = new Promise(r => { abrir = r; }); lido = false; erroCarga = null;
+      let abrir; primeira = new Promise(r => { abrir = r; }); lido = false; erroCarga = null; for (const k in sobDemanda) sobDemanda[k] = { estado: 'nunca', p: null, ciclo: -1 };   // a carga geral recomeçou (ex.: o servidor não guardava mais o ponto): o que é sob demanda se lê de novo
       const c0 = ciclo, vivo = () => { if (c0 !== ciclo) throw Object.assign(new Error('carga cancelada'), { cancelada: true }); };   // trocar ou desligar o servidor durante a carga: a carga velha para e não grava nada
       return (async () => {
         try {
@@ -227,6 +123,26 @@ const Dados = (() => {
         } catch (e) { if (!e.cancelada) erroCarga = e; throw e; } finally { abrir(); }
       })();
     }
+    /* Pasta sob demanda (a Arquitetura): lê o prefixo inteiro, página a página, só quando a área abre. Devolve a mesma promessa enquanto carrega;
+       dá erro se o servidor falhar, e a próxima chamada tenta de novo. `estadoPasta` diz a página o que mostrar: nunca | carregando | ok | erro. */
+    function carregarPasta(pasta) {
+      const s = sobDemanda[pasta] ??= { estado: 'nunca', p: null, ciclo: -1 };
+      if (!ativo() || !SOB_DEMANDA.includes(pasta)) return Promise.resolve();
+      if (s.p && s.ciclo === ciclo && s.estado !== 'erro') return s.p;
+      const c0 = ciclo; s.estado = 'carregando'; s.ciclo = c0;
+      const p = (async () => {
+        let cursor = null;
+        do {
+          const r = await ler(`/v1/docs?prefixo=${pasta}/${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+          if (c0 !== ciclo) return;   // servidor trocado ou desligado no meio: esta carga para e não grava nada
+          (r.docs || []).forEach(d => guardar(d)); cursor = r.proximo || null; aoEvento();
+        } while (cursor);
+        if (c0 === ciclo) { s.estado = 'ok'; aoEvento(); }
+      })();
+      s.p = p; p.catch(() => { if (s.p === p) { s.estado = 'erro'; aoEvento(); } });
+      return p;
+    }
+    const estadoPasta = pasta => ativo() ? (sobDemanda[pasta]?.ciclo === ciclo ? sobDemanda[pasta].estado : 'nunca') : 'desligado';
     const iniciarCarga = () => { if (!carregando) { const p = carregar(); carregando = p; const solta = () => { if (carregando === p) carregando = null; }; p.then(solta, solta); } return carregando; };
     /* Ligado, a leitura da página é só esta: se a primeira página de cada pasta não chegou, falha com o motivo do servidor
        (`servidor: true` avisa a página de que a chave do GitHub não tem nada a ver com isso). */
@@ -250,7 +166,7 @@ const Dados = (() => {
       const um = pasta => porProj({ pasta, faz: x => Array.isArray(x.c) ? x.c : [] });
       return {
         versao: `srv${seq ?? 0}`, completo: seq !== null,   /* falso: ainda chegam páginas; conferir fila e escolher cartão esperam */ projetos: Array.isArray(docs.projetos?.c) ? docs.projetos.c : [], marcas: docs.vista?.c?.marcas || [],
-        frentes: um('frentes'), topicos: um('topicos'), estado: arquivos('estado'), pesquisas: arquivos('pesquisas'),
+        frentes: um('frentes'), topicos: um('topicos'), estado: arquivos('estado'), pesquisas: arquivos('pesquisas'), arquitetura: porProj({ pasta: 'arquitetura', faz: m => Object.entries(m).map(([id, x]) => [id, x.c, x.v]).sort((a, b) => a[0] < b[0] ? -1 : 1) }),   // [id, conteúdo, versão]: a versão diz à tela se o documento mudou
         painel: porProj({ pasta: 'painel', faz: m => Object.fromEntries(Object.entries(m).map(([n, x]) => [n, x.c])) }),
         respostas: falas('respostas', false), conversa: falas('conversa', true), audio: {},   // audio/ não existe no servidor
         lidas: porProj({ pasta: 'lidas', faz: m => new Set(Object.keys(m)) }),
@@ -420,14 +336,27 @@ const Dados = (() => {
     }
     const configurar = (end, ch) => { const e = normalizar(end || mesmaOrigem()); if (!e || !(ch || '').trim()) return false; localStorage.setItem(SRV_END, e); localStorage.setItem(SRV_CHAVE, ch.trim()); localStorage.setItem(SRV_DESDE, new Date().toISOString()); ligar(); return true; };
     const esquecer = () => { localStorage.removeItem(SRV_END); localStorage.removeItem(SRV_CHAVE); localStorage.removeItem(SRV_DESDE); parar(); };
-    return { ativo, endereco, mesmaOrigem, tentar, testeMs: () => ultimoTesteMs, testeStatus: () => ultimoStatus, garantir, sobre, doc, escrever, anexar, baixar, aceito, tiposAceitos, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, recusada: () => ativo() && recusada, aoReligar: f => { aoReligar = f; }, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
+    return { ativo, endereco, mesmaOrigem, tentar, carregarPasta, estadoPasta, testeMs: () => ultimoTesteMs, testeStatus: () => ultimoStatus, garantir, sobre, doc, escrever, anexar, baixar, aceito, tiposAceitos, ligar, gravar, configurar, esquecer, conexao: () => ativo() ? conexao : null, pausado: () => ativo() && Date.now() < pausaAte, recusada: () => ativo() && recusada, aoReligar: f => { aoReligar = f; }, pausaAte: () => pausaAte, pausaHora: () => pausaMostra, desde: () => localStorage.getItem(SRV_DESDE), testar, aviso: () => ativo() ? aviso : '',
       aoEvento: f => { aoEvento = f; }, aoConexao: f => { aoConexao = f; } };
   })();
 
-  /* com o servidor ligado a página não precisa da chave do GitHub */
-  const temAcesso = () => Srv.ativo() || !!localStorage.getItem(CHAVE);
+  /* só a chave do servidor dá acesso; a chave antiga do GitHub guardada no aparelho não vale */
+  const temAcesso = () => Srv.ativo();
 
-  /* Caixa de saída: fica no aparelho até o GitHub confirmar. Fechar a página não perde nada. */
+  /* Caixa de saída: fica no aparelho até o servidor confirmar. Fechar a página não perde nada. */
+  /* Pendências do modo antigo (GitHub) guardadas neste aparelho: sem a chave do servidor não saem daqui, e nunca vão ao GitHub.
+     Passam para `central.saida.antiga` e `central.vista.antiga` (nada é apagado); a página não as envia sozinha. */
+  const guardarAntigas = () => {
+    if (Srv.ativo()) return;
+    try {
+      const fs = json(localStorage.getItem(SAIDA), []), vs = json(localStorage.getItem(VISTA), {});
+      if (fs.length) localStorage.setItem(SAIDA + '.antiga', JSON.stringify([...json(localStorage.getItem(SAIDA + '.antiga'), []), ...fs]));
+      if (Object.keys(vs).length) localStorage.setItem(VISTA + '.antiga', JSON.stringify({ ...json(localStorage.getItem(VISTA + '.antiga'), {}), ...vs }));
+      localStorage.removeItem(SAIDA); localStorage.removeItem(VISTA);
+    } catch { /* sem armazenamento: nada a guardar */ }
+  };
+  guardarAntigas();
+  const antigas = () => json(localStorage.getItem(SAIDA + '.antiga'), []).length + Object.keys(json(localStorage.getItem(VISTA + '.antiga'), {})).length;
   const saida = () => json(localStorage.getItem(SAIDA), []);
   const guardar = v => localStorage.setItem(SAIDA, JSON.stringify(v));
   let enviando = false, aoMudar = () => {}, espera = 0, conflito = () => null;   // conflito(item): a página diz se o cartão mudou desde que a resposta foi escrita  // espera: intervalo da próxima tentativa depois de uma falha (4 s, 8 s… até 60 s)
@@ -458,12 +387,10 @@ const Dados = (() => {
           try {
             const pasta = i.evento.tipo === 'conversa' ? 'conversa' : 'respostas';
             const { tipo, ...fala } = i.evento;
-            if (Srv.ativo()) {
-              // o servidor define o autor pela chave: `de` não é enviado; a mesma chave de idempotência a cada tentativa
-              const { de, ...semDe } = pasta === 'conversa' ? fala : i.evento;
-              const g = await Srv.gravar(`${pasta}/${i.projeto}/${i.id}`, semDe, i.id, jaja);
-              if (g?.podado) guardar(saida().filter(x => x.id !== id));   // entregue e já podada: não fica na fila
-            } else await gravar(`${pasta}/${i.projeto}/${i.id}.json`, pasta === 'conversa' ? fala : i.evento, `${pasta} ${i.projeto}/${i.id}`, { keepalive: jaja });
+            // o servidor define o autor pela chave: `de` não é enviado; a mesma chave de idempotência a cada tentativa
+            const { de, ...semDe } = pasta === 'conversa' ? fala : i.evento;
+            const g = await Srv.gravar(`${pasta}/${i.projeto}/${i.id}`, semDe, i.id, jaja);
+            if (g?.podado) guardar(saida().filter(x => x.id !== id));   // entregue e já podada: não fica na fila
             break;
           } catch (e) {
             if ([403, 422].includes(e.status) && Srv.ativo() && e.erro !== 'origem') { trocar(id, { indo: false, falhou: true, recusado: true, ...motivoRecusa(e) }); break; }   // o servidor recusou o texto: não repete
@@ -472,7 +399,7 @@ const Dados = (() => {
             trocar(id, { indo: false, falhou: true, falhouEm: Date.now(), semEspaco: e.status === 507 }); throw e;
           }
         }
-        // `foi` mantém a resposta na tela até a próxima leitura trazê-la do GitHub
+        // `foi` mantém a resposta na tela até a próxima leitura trazê-la do servidor
         if (!saida().find(x => x.id === id)?.recusado) trocar(id, { foi: true });
         mudou = true;
       }
@@ -485,7 +412,7 @@ const Dados = (() => {
   const descartar = id => { guardar(saida().filter(i => i.id !== id)); aoMudar(); };
   const limpar = d => guardar(saida().filter(i => ![...(d.respostas[i.projeto] || []), ...(d.conversa[i.projeto] || [])].some(([id]) => id === i.id)));
 
-  /* Marcas das frentes ("fora:projeto/frente", "prioridade:projeto/frente"). Ficam no aparelho até o GitHub confirmar. */
+  /* Marcas das frentes ("fora:projeto/frente", "prioridade:projeto/frente"). Ficam no aparelho até o servidor confirmar. */
   const mudancas = () => json(localStorage.getItem(VISTA), {});
   const aplicar = (lista, m) => [...new Set([...lista.filter(k => m[k] !== false), ...Object.keys(m).filter(k => m[k])])].sort();
   const marcas = d => new Set(aplicar(d.marcas, mudancas()));
@@ -504,10 +431,6 @@ const Dados = (() => {
           try { await Srv.escrever('vista', { ...(a?.conteudo || {}), marcas: aplicar(a?.conteudo?.marcas || [], m) }, a ? a.versao : null); break; }
           catch (e) { if (e.status !== 409 || t >= 4) throw e; await new Promise(r => setTimeout(r, 400 * (t + 1))); }
         }
-      } else {
-      let atual = {}, sha;
-      try { const a = await pedir(`/repos/${DONO}/${REPO}/contents/vista.json?ref=${RAMO}`); sha = a.sha; atual = JSON.parse(atob(a.content.replace(/\s/g, ''))); } catch (e) { if (e.status !== 404) throw e; }
-      await gravar('vista.json', { marcas: aplicar(atual.marcas || [], m) }, 'marcas das frentes', { sha, keepalive });
       }
       const agora = mudancas(); for (const k in m) if (agora[k] === m[k]) delete agora[k];
       localStorage.setItem(VISTA, JSON.stringify(agora)); aoMudar();
@@ -516,37 +439,24 @@ const Dados = (() => {
 
   /* concluir (fim = {em, feito, ficou}) ou reabrir (fim = null) uma frente */
   async function concluirFrente(projeto, id, fim) {
-    if (Srv.ativo()) {   // o dono só muda o `fim`; com a versão lida na hora, repete se outra gravação passar na frente
-      for (let t = 0; ; t++) {
-        const a = await Srv.doc(`frentes/${projeto}`); const v = a?.conteudo;
-        const f = Array.isArray(v) && v.find(x => x.id === id); if (!f) throw new Error('frente não existe');
-        if (fim) f.fim = fim; else delete f.fim;
-        try { await Srv.escrever(`frentes/${projeto}`, v, a.versao); return; }
-        catch (e) { if (e.status !== 409 || t >= 4) throw e; await new Promise(r => setTimeout(r, 400 * (t + 1))); }
-      }
-    }
-    const caminho = `frentes/${projeto}.json`;
-    for (let t = 0; ; t++) {
-      const a = await pedir(`/repos/${DONO}/${REPO}/contents/${caminho}?ref=${RAMO}`);
-      const v = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(a.content.replace(/\s/g, '')), c => c.charCodeAt(0))));
-      const f = v.find(x => x.id === id); if (!f) throw new Error('frente não existe');
+    if (!Srv.ativo()) throw semServidor();
+    for (let t = 0; ; t++) {   // o dono só muda o `fim`; com a versão lida na hora, repete se outra gravação passar na frente
+      const a = await Srv.doc(`frentes/${projeto}`); const v = a?.conteudo;
+      const f = Array.isArray(v) && v.find(x => x.id === id); if (!f) throw new Error('frente não existe');
       if (fim) f.fim = fim; else delete f.fim;
-      try { await gravar(caminho, v, `${fim ? 'concluída' : 'reaberta'} ${projeto}/${id}`, { sha: a.sha }); return; }
-      catch (e) { if (![409, 422].includes(e.status) || t >= 4) throw e; await new Promise(r => setTimeout(r, 600 * (t + 1))); }
+      try { await Srv.escrever(`frentes/${projeto}`, v, a.versao); return; }
+      catch (e) { if (e.status !== 409 || t >= 4) throw e; await new Promise(r => setTimeout(r, 400 * (t + 1))); }
     }
   }
 
   async function novoProjeto(id, nome) {
-    if (Srv.ativo()) {
-      for (let t = 0; ; t++) {
-        const a = await Srv.doc('projetos'), lista = Array.isArray(a?.conteudo) ? a.conteudo : [];
-        if (lista.some(p => p.id === id)) return;   // a resposta do PUT anterior se perdeu e o projeto já está lá: não duplica
-        try { await Srv.escrever('projetos', [...lista, { id, nome }], a ? a.versao : null); return; }
-        catch (e) { if (e.status !== 409 || t >= 4) throw e; await new Promise(r => setTimeout(r, 400 * (t + 1))); }
-      }
+    if (!Srv.ativo()) throw semServidor();
+    for (let t = 0; ; t++) {
+      const a = await Srv.doc('projetos'), lista = Array.isArray(a?.conteudo) ? a.conteudo : [];
+      if (lista.some(p => p.id === id)) return;   // a resposta do PUT anterior se perdeu e o projeto já está lá: não duplica
+      try { await Srv.escrever('projetos', [...lista, { id, nome }], a ? a.versao : null); return; }
+      catch (e) { if (e.status !== 409 || t >= 4) throw e; await new Promise(r => setTimeout(r, 400 * (t + 1))); }
     }
-    const atual = await tudo();
-    await gravar('projetos.json', [...atual.projetos, { id, nome }], `projeto ${id}`, { sha: atual.projetosOid });
   }
-  return { CHAVE, temAcesso, motivoAnexo, servidor: Srv, ordem, descartar, versao, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, concluirFrente, novoProjeto, aoMudar: f => { aoMudar = f; }, aoConferir: f => { conflito = f; }, marcarItem: trocar };
+  return { CHAVE, temAcesso, antigas, motivoAnexo, servidor: Srv, ordem, descartar, tudo, audio, arquivo, anexar, por, tirar, enviar, saida, limpar, marcas, marcar, gravarVista, concluirFrente, novoProjeto, aoMudar: f => { aoMudar = f; }, aoConferir: f => { conflito = f; }, marcarItem: trocar };
 })();

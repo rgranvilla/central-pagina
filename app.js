@@ -77,10 +77,10 @@ function agir(p, evento, aviso, foco = true, extra = {}) {
   montar(); draw(); (foco && $('b' + p.k) || $('projs').firstChild).focus(); dizer(aviso, item);
 }
 function responder(p, x) { x = x.trim(); if (!x) return; delete draft[p.k]; agir(p, { tipo: 'resposta', texto: x }, 'Resposta pronta. Enviando em 10 segundos.', true, { base: assinatura(p.j, p.id) }); }
-function criar(t, j, origem) {
+function criar(t, j, origem, frenteDoPedido) {
   if (fr && F.find(f => f.k === fr)?.j !== j) fr = null;
   const p = { j, id: 'p' + Date.now() }; p.k = `${j}/${p.id}`; open = p.k; if (cur !== 'all') cur = j;
-  const frente = fr ? fr.slice(j.length + 1) : GERAL, oculta = F.find(f => f.k === `${j}/${frente}`)?.off;
+  const frente = fr ? fr.slice(j.length + 1) : frenteDoPedido || GERAL, oculta = F.find(f => f.k === `${j}/${frente}`)?.off;
   agir(p, { tipo: 'pedido', texto: t, frente, ...(origem ? { origem } : {}) }, `Pedido criado em ${nome(j)}.${oculta ? ' A frente dele está desabilitada: habilite para ver.' : ''}`);
 }
 
@@ -106,6 +106,7 @@ function item(p) {
   const d = el('div', 'open');
   if (p.c) d.append(el('p', 'ctx', p.c));
   if (p.link && /^https:\/\//.test(p.link.u)) { const a = el('a', 'lk', p.link.t); a.href = p.link.u; a.target = '_blank'; a.rel = 'noopener noreferrer'; d.append(a); }
+  else if (p.link && /^#arquitetura(\/[a-z0-9_-]{1,80})?$/.test(p.link.u)) { const a = el('a', 'lk', p.link.t); a.href = p.link.u; d.append(a); }   // a proposta da Arquitetura abre na própria página
   if (p.cmd) {
     const c = el('div', 'cmd');
     c.append(el('code', '', p.cmd), btn('btn', 'Copiar', async () => { try { await navigator.clipboard.writeText(p.cmd); dizer('Comando copiado.'); } catch { dizer('Não deu para copiar. Selecione o texto do comando.'); } }));
@@ -357,16 +358,20 @@ function pesquisas() {
 /* ---------- Pesquisas no computador (a partir de 1280 px): trilho, lista por tema e, nas próximas etapas, o leitor ----------
    Mesma massa de dados da seção da Mesa; nenhum campo novo. Fica na mesma página: #pesquisas no endereço liga a tela. */
 const quandoCurto = iso => !iso ? '' : hoje(iso) ? 'hoje' : new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-let deskV = location.hash === '#pesquisas' ? 'pesq' : 'mesa';
+const deskDe = h => h === '#pesquisas' ? 'pesq' : /^#arquitetura(\/|$)/.test(h) ? 'arq' : 'mesa';   // as três telas do menu: Mesa, Pesquisas, Arquitetura
+let deskV = deskDe(location.hash);
 function irDesk(v, foco) {
-  deskV = v; history.replaceState(null, '', v === 'pesq' ? '#pesquisas' : location.pathname + location.search); scrollTo({ top: 0 });
+  deskV = v; history.replaceState(null, '', v === 'pesq' ? '#pesquisas' : v === 'arq' ? Arq.endereco() : location.pathname + location.search); scrollTo({ top: 0 });
   deskVista(); if (foco) foco();
 }
 let pqFiltro = 'todas', pqAberta = null; const pqResp = {};   // pqResp: a resposta dada aqui a uma pesquisa (opção, pergunta e opções do cartão), para mostrar a confirmação depois que o cartão sai da Mesa
 const pqVisivel = p => pqFiltro === 'todas' || (p.k === pqAberta && !!pqResp[p.k]) || (pqFiltro === 'decidir' ? p.e === 'wait' : p.e === 'run');
 function deskVista() {
-  const on = !!D && larga.matches && dentroAgora && deskV === 'pesq', v = $('v-pesq');
-  document.body.classList.toggle('pesq-desk', on); v.hidden = !on; menuLugar(on); pintarMenu(); if (!on) return;
+  const base = !!D && dentroAgora, on = base && larga.matches && deskV === 'pesq', onA = base && deskV === 'arq', v = $('v-pesq');
+  document.body.classList.toggle('pesq-desk', on || (onA && larga.matches)); document.body.classList.toggle('arq-desk', onA); v.hidden = !on; $('v-arq').hidden = !onA;   // pesq-desk também vale para a Arquitetura: é "tela própria, sem a Mesa"
+  menuLugar(on ? 'pq-menu' : onA && larga.matches ? 'aq-menu' : null); pintarMenu();
+  if (onA) Arq.pintar($('aq-corpo')); else Arq.sair();
+  if (!on) return;
   document.querySelectorAll('.pq2-f').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === pqFiltro));
   const itens = pesqItens(), grupos = pesqGrupos(itens.filter(pqVisivel)), flat = grupos.flatMap(g => g.l), c = $('pq-grupos');
   if (!flat.some(p => p.k === pqAberta)) pqAberta = flat[0]?.k || null;   // sem escolha (ou a escolhida saiu do filtro): a primeira da lista
@@ -435,8 +440,32 @@ function pqLeitor(p, tema) {
   nos.push(s); c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(...nos);
 }
 document.querySelectorAll('.pq2-f').forEach(b => { b.onclick = () => { pqFiltro = b.dataset.f; deskVista(); }; });
-const naMesa = () => { if (deskV === 'pesq') irDesk('mesa'); };   // quem usa o menu na tela de Pesquisas e pede algo da Mesa volta primeiro para ela
-addEventListener('hashchange', () => { deskV = location.hash === '#pesquisas' ? 'pesq' : 'mesa'; deskVista(); });
+const naMesa = () => { if (deskV !== 'mesa') irDesk('mesa'); };   // quem usa o menu na tela de Pesquisas e pede algo da Mesa volta primeiro para ela
+addEventListener('hashchange', () => { deskV = deskDe(location.hash); if (deskV === 'arq') Arq.abrirPeloEndereco(location.hash); deskVista(); });
+
+/* a Arquitetura (arquitetura.js): o que ela precisa da página, e só isso */
+Arq.conectar({
+  dados: () => D?.arquitetura,
+  proj: () => cur !== 'all' ? cur : (J.find(j => D.arquitetura?.[j.id]?.length) || J[0])?.id,
+  nomeProj: () => nome(cur !== 'all' ? cur : (J.find(j => D.arquitetura?.[j.id]?.length) || J[0])?.id),
+  carga: () => Dados.servidor.ativo() ? Dados.servidor.estadoPasta('arquitetura') : 'desligado',
+  carregar: () => Dados.servidor.carregarPasta('arquitetura').catch(() => {}),
+  mudou: () => deskVista(),
+  endereco: () => history.replaceState(null, '', Arq.endereco()),
+  card: (j, id) => P.find(x => x.k === `${j}/${id}`),
+  resps: j => {   // as respostas do dono: as que o servidor já tem e as que ainda estão na caixa de saída
+    const chegou = new Set((D.respostas[j] || []).map(([id]) => id));
+    return [...(D.respostas[j] || []).filter(([, e]) => e.tipo === 'resposta').map(([id, e]) => ({ id, pedido: e.pedido, texto: e.texto, em: e.em, pend: false })),
+      ...Dados.saida().filter(i => i.projeto === j && !chegou.has(i.id) && !i.conflito && i.evento.tipo === 'resposta').map(i => ({ id: i.id, pedido: i.evento.pedido, texto: i.evento.texto, em: i.evento.em, pend: !i.foi }))].sort((a, b) => a.id < b.id ? -1 : 1);
+  },
+  responder: (card, texto) => { responder(card, texto); $('aq-conf')?.focus({ preventScroll: true }); },
+  criar: (texto, j, origem) => criar(texto, j, origem, 'arquitetura'),
+  pedidoAberto: texto => P.some(p => p.t === texto && p.s !== 'done'),
+  pedidos: () => P.filter(p => p.s !== 'done' && /^(Pedir ao Fauré|Atualizar o retrato da arq|Medir |Fazer o mapa )/.test(p.t || '')).map(p => p.k).join(),
+  fundo: () => FUNDO(),
+});
+if (deskV === 'arq') Arq.abrirPeloEndereco(location.hash);
+$('aq-volta').onclick = () => irDesk('mesa');
 
 /* ---------- desenhar sem tirar o foco de quem está escrevendo ---------- */
 function draw() {
@@ -1022,7 +1051,7 @@ function acomodar() {
     menuCriar(); const rod = el('div', 'mn-rod'); rod.append(MN.voz, levar('rodape'));
     const rolo = el('div', 'mn-rolo'), pe = el('div', 'mn-pe'); rolo.append(levar('frentes')); pe.append(...['tiles', 'env'].map(levar), rod);   // só a lista de Trabalho rola; o topo (projeto, módulos) e o pé (resumo, consumo, ambientes, voz, configurações) ficam à vista
     p.replaceChildren(MN.topo, MN.proj, MN.mod, rolo, pe);
-  } else { $('equipe').hidden = true; menuLugar(false); while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } p.replaceChildren(); }
+  } else { $('equipe').hidden = true; menuLugar(null); while (lugares.length) { const [n, m] = lugares.pop(); m.replaceWith(n); } p.replaceChildren(); }
   document.body.classList.toggle('mn-red', mnR());
   if (!$('voz').hidden) vozRetexto();
 }
@@ -1034,7 +1063,7 @@ function painelSobre(on) {
 $('aba-painel').onclick = () => painelSobre(!document.body.classList.contains('painel-sobre'));
 /* com o menu reduzido (ou na tela de Pesquisas) não há gaveta: o menu já cabe */
 function abaPainel() {
-  const b = $('aba-painel'), n = V().filter(p => p.s === 'wait').length, e = $('aba-n'); b.hidden = !(painelOn && cvAberta && !assim.matches && !mnRed && deskV !== 'pesq'); e.textContent = n || ''; e.hidden = !n;
+  const b = $('aba-painel'), n = V().filter(p => p.s === 'wait').length, e = $('aba-n'); b.hidden = !(painelOn && cvAberta && !assim.matches && !mnRed && deskV === 'mesa'); e.textContent = n || ''; e.hidden = !n;
   b.setAttribute('aria-label', n ? `Mostrar o painel. ${n} ${n > 1 ? 'esperam' : 'espera'} você` : 'Mostrar o painel'); b.title = 'Mostrar o painel';
 }
 /* celular (até 560 px): uma coluna, abas com número, barra de baixo Mesa / Pesquisas / Painel */
@@ -1045,7 +1074,7 @@ function abas() {
     b.id = 'ab-' + k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', aba === k); b.append(el('span', '', t), el('b', '', String(q))); if (par) { b.append(el('i', 'par', par + ' parado' + (par > 1 ? 's' : ''))); } d.append(b);
   }); return d;
 }
-function irVista(v) { vista = v; if (v === 'painel') verF = true; barra(); if (D) draw(); scrollTo({ top: 0 }); }   // no Painel do celular as frentes já vêm abertas, para tocar numa
+function irVista(v) { if (deskV !== 'mesa') irDesk('mesa'); vista = v; if (v === 'painel') verF = true; barra(); if (D) draw(); scrollTo({ top: 0 }); }   // no Painel do celular as frentes já vêm abertas, para tocar numa
 function barra() {
   const on = cel.matches && dentroAgora; document.body.classList.toggle('cel', on); if (on) $('novo').placeholder = 'O que você precisa? Peça algo'; else if (!painelOn) $('novo').removeAttribute('placeholder'); document.body.dataset.vista = on ? vista : '';
   const b = $('bbar'); b.hidden = !on; if (!on) return;
@@ -1086,10 +1115,9 @@ function menuCriar() {
   pb.append(ICO.pasta(), el('span', 'mn-t mn-pn'), el('span', 'mn-t mn-cv', '▾'), el('span', 'mn-let')); pj.append(lb, pb, pop); MN.proj = pj; MN.pb = pb; MN.pop = pop;
   const md = el('div', 'mn-md'), l = el('div', 'mn-list'); md.append(el('div', 'mn-lbl', 'Módulos'), l); md.setAttribute('role', 'group'); md.setAttribute('aria-label', 'Módulos');
   MODULOS.forEach(([id, nome]) => {
-    const em = id === 'arq', b = btn('mi', '', () => { if (em) return; if (id === 'mesa') { if (deskV === 'pesq') irDesk('mesa', () => b.focus({ preventScroll: true })); else { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); } } else irDesk('pesq', () => $('pq-tit').focus({ preventScroll: true })); });
+    const b = btn('mi', '', () => { if (id === 'mesa') { if (deskV !== 'mesa') irDesk('mesa', () => b.focus({ preventScroll: true })); else { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); } } else if (id === 'arq') irDesk('arq', () => $('aq-tit')?.focus({ preventScroll: true })); else irDesk('pesq', () => $('pq-tit').focus({ preventScroll: true })); });
     b.id = 'mn-' + id; b.dataset.mod = id; b.append(ICO[id](), el('span', 'mn-t', nome));
-    if (em) { b.setAttribute('aria-disabled', 'true'); b.classList.add('em'); b.append(el('span', 'mn-t mn-em', 'em breve')); b.title = 'Arquitetura: a tela ainda não existe (em breve)'; }
-    else { const n = el('span', 'bdg'), p = el('span', 'pt'); p.setAttribute('aria-hidden', 'true'); b.append(n, p); b.title = nome; }
+    const n = el('span', 'bdg'), p = el('span', 'pt'); p.setAttribute('aria-hidden', 'true'); b.append(n, p); b.title = nome;
     l.append(b);
   }); MN.mod = md;
   const v = btn('mi', '', () => { if (!$('voz').hidden) $('voz').click(); }); v.id = 'mn-voz'; v.append(ICO.voz(), el('span', 'mn-t', 'Voz'), el('span', 'mn-t mn-vs')); MN.voz = v;
@@ -1113,8 +1141,9 @@ function pintarMenu() {
     const n = P.filter(p => p.s === 'wait' && soltas(p) && (k === 'all' || p.j === k)).length, b = btn('mi' + (cur === k ? ' on' : ''), '', () => { mnProjAberto = false; escolherProj(k); MN.pb.focus({ preventScroll: true }); });
     if (cur === k) b.setAttribute('aria-current', 'true'); b.append(el('span', 'mn-pt', t), el('span', 'mn-ps', n ? ver(n) : 'nada espera')); return b;
   }));
-  [['mesa', wait], ['pesq', pq]].forEach(([id, n]) => {
-    const b = $('mn-' + id), nome = id === 'mesa' ? 'Mesa' : 'Pesquisas', ativo = (deskV === 'pesq') === (id === 'pesq');
+  const aq = P.filter(p => p.s === 'wait' && /^arq-/.test(p.id) && (cur === 'all' || p.j === cur)).length;   // propostas da Arquitetura que esperam decisão: o cartão delas já está na Mesa
+  [['mesa', wait], ['pesq', pq], ['arq', aq]].forEach(([id, n]) => {
+    const b = $('mn-' + id), nome = id === 'mesa' ? 'Mesa' : id === 'pesq' ? 'Pesquisas' : 'Arquitetura', ativo = deskV === id;
     b.classList.toggle('on', ativo); if (ativo) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     b.querySelector('.bdg').textContent = n || ''; b.querySelector('.bdg').hidden = !n; b.querySelector('.pt').hidden = !n; b.setAttribute('aria-label', n ? `${nome}, ${ver(n)}` : nome);
   });
@@ -1127,10 +1156,12 @@ function mnReduzir(v) {
   if (D) { frentes(); pintarMenu(); abaPainel(); }
 }
 /* o menu mora na Mesa; na tela de Pesquisas ele vai para a coluna da esquerda dela, o mesmo menu, e volta ao sair */
-function menuLugar(on) {
-  const p = $('painel'), slot = $('pq-menu'), foco = p.contains(document.activeElement) ? document.activeElement : null;
-  if (on && p.parentNode !== slot) { MN.casa = document.createComment('painel'); p.before(MN.casa); slot.append(p); foco?.focus({ preventScroll: true }); }
-  else if (!on && p.parentNode === slot) { MN.casa.replaceWith(p); foco?.focus({ preventScroll: true }); }
+function menuLugar(slotId) {   // slotId: 'pq-menu' (Pesquisas), 'aq-menu' (Arquitetura) ou null (volta para casa)
+  const p = $('painel'), slot = slotId ? $(slotId) : null, foco = p.contains(document.activeElement) ? document.activeElement : null;
+  if (p.parentNode === slot) return;
+  if (MN.casa?.parentNode) { MN.casa.replaceWith(p); MN.casa = null; }   // antes de ir a outro lugar, volta para casa
+  if (slot) { MN.casa = document.createComment('painel'); p.before(MN.casa); slot.append(p); }
+  foco?.focus({ preventScroll: true });
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && sdAberta) { fecharSessao(); return; } if (e.key === 'Escape' && document.body.classList.contains('painel-sobre')) { painelSobre(false); return; } if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && painelOn) { e.preventDefault(); $('novo').focus(); } });
 Voz.aoMudar(() => { if (D) pintarFala(); });
@@ -1145,7 +1176,7 @@ async function ler(forcar) {
   lendo = true; Fonte.tentando = true; const aviso = setTimeout(() => { if (lendo && D) { lendoVisivel = true; pintarEstado(); } }, 600);
   if (forcar || Fonte.falhas) pintarEstado();
   try {
-    if (forcar || !D || (!Dados.servidor.ativo() && await Dados.versao() !== D.versao)) {   // ligado o servidor, os eventos trazem o que muda: sem consulta ao GitHub
+    if (forcar || !D) {   // os eventos do servidor trazem o que muda
       const primeira = !D; D = await Dados.tudo(); Dados.limpar(D);
       if (primeira) { mostrar(true); montar(); if (D.completo === false) abrirAoCompletar = true; else open = primeiroQueEspera(); draw(); } else redesenhar();   // carga do servidor ainda chegando: o cartão a abrir só se escolhe com tudo na mão
     } else if (!document.activeElement?.matches('input,textarea,select')) redesenhar();
@@ -1158,14 +1189,8 @@ async function ler(forcar) {
       const recusa = e.status === 401 ? 'chave' : e.status === 403 && e.erro === 'origem' ? 'origem' : '';   // só o 401 é chave; o 403 `origem` é o endereço da página
       Fonte.falhas++; Fonte.proxima = Date.now() + esperaDepoisDeFalha(Fonte.falhas); Fonte.parada = !!recusa;   // recusado: não insiste até a chave ou o endereço mudar
       if (!D) foraDoAr(recusa); else if (recusa === 'chave') estado('O servidor não aceitou a chave. Confira em Servidor da Central.', true); else if (recusa) estado('O servidor não aceita o endereço desta página.', true);
-    } else if (e.status === 401 || (!D && [403, 404].includes(e.status) && !e.limite)) {
-      localStorage.removeItem(Dados.CHAVE); D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0 }); mostrar(false); entVista('reserva');
-      resMsg(...(e.status === 401 ? ['A chave não vale ou venceu.', 'Cole outra.'] : ['Essa chave não abre o repositório.', 'Confira o acesso a Contents, com leitura e escrita.']));
-      estado(e.status === 401 ? 'A chave não vale ou venceu. Cole outra.' : 'Essa chave não abre o repositório. Confira o acesso a Contents, com leitura e escrita.', true);
-    } else if (e.limite) {   // o GitHub mandou parar: nada de insistir antes da hora (ou, sem hora, de 10 em 10 min)
-      Fonte.falhas++; Fonte.limite = { volta: e.volta || null };
-      Fonte.proxima = e.volta ? Math.max(e.volta + 2000, Date.now() + 5000) : Date.now() + LIMITE_SEM_HORA;
-      if (!D) estado('Lendo a Central…');
+    } else if (e.status === 401 && !Dados.temAcesso()) {   // sem a chave do servidor: só a entrada
+      D = null; Object.assign(Fonte, { falhas: 0, proxima: 0, limite: null, inicio: 0 }); mostrar(false);
     } else if (e.status || !navigator.onLine || /fetch|network|load failed|rede|abort|timed?\s?out/i.test(`${e.name} ${e.message}`)) {
       Fonte.falhas++; Fonte.proxima = Date.now() + esperaDepoisDeFalha(Fonte.falhas);
       if (!D) estado('Lendo a Central…');
@@ -1206,7 +1231,7 @@ Dados.servidor.aoConexao(c => {
 });
 function situacaoServidor() {
   const S = Dados.servidor, on = S.ativo();
-  $('srv-sit').textContent = on ? `Ligado desde ${hh(Date.parse(S.desde()) || Date.now())}` : 'Desligado: a página lê do GitHub';
+  $('srv-sit').textContent = on ? `Ligado desde ${hh(Date.parse(S.desde()) || Date.now())}` : 'Desligado';
   $('srv-sit').title = on ? S.endereco() : '';
   $('srv-desligar').hidden = !on; $('srv-chave').placeholder = on ? 'Guardada neste aparelho' : '';
   $('srv-ms').textContent = on && S.testeMs() ? `respondeu em ${S.testeMs()} ms` : ''; pintarCfg();
@@ -1214,7 +1239,7 @@ function situacaoServidor() {
 }
 /* ---------- janela de Configurações: voz, servidor da Central e este aparelho ---------- */
 let cfgOrigem = null;
-const FUNDO = () => [document.querySelector('main'), $('v-pesq'), $('conversa'), $('fab'), $('bbar'), $('faixa')];   // o que fica parado (inert) enquanto a janela está aberta
+const FUNDO = () => [document.querySelector('main'), $('v-pesq'), $('v-arq'), $('conversa'), $('fab'), $('bbar'), $('faixa')];   // o que fica parado (inert) enquanto a janela está aberta
 const cfgAberta = () => !$('cfg').hidden;
 function abrirCfg(foco) {
   if (!cfgAberta()) {
@@ -1260,8 +1285,7 @@ $('servidor').onsubmit = async e => {
 };
 $('srv-desligar').onclick = () => {
   Dados.servidor.esquecer(); $('srv-chave').value = ''; $('srv-msg').textContent = ''; situacaoServidor();
-  if (!Dados.temAcesso()) { D = null; fecharCfg(false); mostrar(false); entMsg('info', '', 'Servidor desligado neste aparelho. Informe a chave da Central para voltar.'); estado('Servidor desligado. Informe a chave da Central para continuar.'); return; }   // sem chave do GitHub não há de onde ler: pede a chave
-  pintarEstado(); ler(true); dizer('Servidor desligado. A página volta a usar só o GitHub.');
+  D = null; fecharCfg(false); mostrar(false); entMsg('info', '', 'Servidor desligado neste aparelho. Informe a chave da Central para voltar.'); estado('Servidor desligado. Informe a chave da Central para continuar.');   // sem a chave do servidor não há de onde ler: pede a chave
 };
 /* resposta que ficou na fila: antes de gravar, confere se outra sessão mexeu no cartão enquanto ela esperava */
 const assinatura = (j, id) => { const e = (D?.estado[j] || []).find(([x]) => x === id)?.[1]; return e ? `${e.s}|${(e.l || []).length}|${e.q || ''}` : ''; };
@@ -1273,18 +1297,19 @@ Dados.aoConferir(i => {
   return { em: isNaN(t) ? Date.now() : t, por: ult0?.[2] || '' };
 });
 Dados.aoMudar(() => { redesenhar(); pintarEstado(); ler(true); });
-/* ---------- a porta: entrar com a chave da Central; a reserva do GitHub é a exceção (só leitura) ---------- */
+/* ---------- a porta: entrar com a chave da Central (sem ela a página não lê nem grava nada) ---------- */
 const PADRAO = 'https://central.devtrails.com.br', ESPERA_TESTE = 20000;
-const ent = { vista: 'chave', fase: 'vazio', alterar: false, end: '', ocupado: false, timer: 0 };   // fase: vazio | testando | recusada | fora | aviso
+const ent = { fase: 'vazio', alterar: false, end: '', ocupado: false, timer: 0 };   // fase: vazio | testando | recusada | fora | aviso
 const semEsquema = u => u.replace(/^https:\/\//, ''), padraoEnd = () => Dados.servidor.mesmaOrigem() || PADRAO;
 const hostDe = u => { try { return new URL(u).host; } catch { return u; } };
 /* o cérebro do cabeçalho é um só: na entrada ele vem para o cartão (pequeno) e volta ao cabeçalho quando a pessoa entra */
 function cerebro(naPorta) { const b = $('brain'); if (naPorta) $('ent-cer').append(b); else document.querySelector('.brand').prepend(b); }
 function porta(on) { cerebro(on); $('porta').hidden = !on; document.body.classList.toggle('entrando', on); if (!on) clearTimeout(ent.timer); }
 function entReset() {
-  clearTimeout(ent.timer); Object.assign(ent, { vista: 'chave', fase: 'vazio', alterar: false, ocupado: false, end: Dados.servidor.endereco() || padraoEnd() });
-  $('ent-chave').value = ''; $('chave').value = ''; ['ent-chave', 'chave'].forEach(i => { $(i).type = 'password'; }); ['ent-ver', 'res-ver'].forEach(i => { $(i).textContent = 'Mostrar'; $(i).setAttribute('aria-pressed', 'false'); });
-  entMsg('', ''); resMsg(); pintarPorta();
+  clearTimeout(ent.timer); Object.assign(ent, { fase: 'vazio', alterar: false, ocupado: false, end: Dados.servidor.endereco() || padraoEnd() });
+  $('ent-chave').value = ''; $('ent-chave').type = 'password'; $('ent-ver').textContent = 'Mostrar'; $('ent-ver').setAttribute('aria-pressed', 'false');
+  if (localStorage.getItem(Dados.CHAVE)) entMsg('info', 'Este aparelho precisa da chave do servidor.', 'A chave antiga do GitHub não dá mais acesso.'); else entMsg('', '');   // o defeito de 23/12: só a chave antiga guardada
+  pintarPorta();
 }
 /* o aviso sai sempre num elemento novo: o leitor de tela anuncia o que aparece, não o que muda de texto */
 function aviso(id, tipo, forte, resto) {
@@ -1292,32 +1317,24 @@ function aviso(id, tipo, forte, resto) {
   if (forte) n.append(el('b', '', forte), ' '); n.append(resto || ''); n.setAttribute('role', tipo === 'err' ? 'alert' : 'status'); $(id).replaceWith(n);
 }
 function entMsg(tipo, forte, resto) { aviso('ent-msg', tipo, forte, resto); $('ent-dica').hidden = !!(forte || resto); }
-function resMsg(forte, resto) { aviso('res-msg', 'err', forte, resto); }
 function pintarPorta() {
-  const chave = ent.vista === 'chave', testando = ent.fase === 'testando', fora = ent.fase === 'fora', bt = $('ent-ir');
-  $('entrada').hidden = !chave; $('entrar').hidden = chave; $('ent-sub').textContent = chave ? 'Entre para ver a sua mesa' : 'Reserva do GitHub';
-  const cer = $('brain'), cinza = chave && fora; if (cer.classList.contains('cinza') !== cinza) { cer.classList.toggle('cinza', cinza); cer.dispatchEvent(new Event('tema')); }
+  const testando = ent.fase === 'testando', fora = ent.fase === 'fora', bt = $('ent-ir');
+  const cer = $('brain'), cinza = fora; if (cer.classList.contains('cinza') !== cinza) { cer.classList.toggle('cinza', cinza); cer.dispatchEvent(new Event('tema')); }
   const f = $('ent-chave').parentNode; f.classList.toggle('err', ent.fase === 'recusada'); f.classList.toggle('off', testando); $('ent-chave').readOnly = testando; $('ent-ver').disabled = testando;
   bt.classList.toggle('espera', testando); bt.setAttribute('aria-disabled', testando); bt.replaceChildren(...(testando ? [el('span', 'ent-spin'), 'Conferindo a chave…'] : [fora ? 'Tentar agora' : 'Entrar']));
   $('ent-end-grp').hidden = !ent.alterar; $('ent-srv').hidden = ent.alterar;
   $('ent-host').textContent = hostDe(ent.end); $('ent-dot').classList.toggle('warn', fora); $('ent-alterar').setAttribute('aria-expanded', ent.alterar);
-  const alt = $('ent-alt'), r = $('ent-reserva'); alt.classList.toggle('hi', fora); r.setAttribute('aria-disabled', testando);
-  const dica = $('ent-alt-dica'); dica.hidden = !(ent.fase === 'vazio' || fora); dica.textContent = fora ? 'Mostra a cópia guardada enquanto o servidor não volta.' : 'Para quando o servidor estiver fora do ar.';
-}
-function entVista(v) {
-  clearTimeout(ent.timer); ent.vista = v; pintarPorta();
-  if (v === 'reserva') $('chave').focus({ preventScroll: true }); else { $('ent-chave').focus({ preventScroll: true }); if (ent.fase === 'fora') agendarTeste(); }
 }
 const agendarTeste = () => { clearTimeout(ent.timer); ent.timer = setTimeout(() => conferir(true), ESPERA_TESTE); };
 const enderecoDigitado = () => { const v = $('ent-end').value.trim(); return v && !/^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? 'https://' + v : v; };
 async function conferir(auto) {
-  if (ent.ocupado || ent.vista !== 'chave' || $('porta').hidden) return;
+  if (ent.ocupado || $('porta').hidden) return;
   clearTimeout(ent.timer);
   const S = Dados.servidor, chave = $('ent-chave').value.trim(); if (ent.alterar) ent.end = enderecoDigitado();
   if (!chave) { ent.fase = 'recusada'; entMsg('err', 'Falta a chave.', 'Cole a chave da Central no campo.'); pintarPorta(); $('ent-chave').focus(); return; }
   ent.ocupado = true; if (!auto) { ent.fase = 'testando'; entMsg('', ''); pintarPorta(); }
   const erro = await S.testar(ent.end, chave), st = S.testeStatus();
-  ent.ocupado = false; if ($('porta').hidden || ent.vista !== 'chave') return;
+  ent.ocupado = false; if ($('porta').hidden) return;
   if (!erro) {
     if (!S.configurar(ent.end, chave)) { ent.fase = 'aviso'; entMsg('err', 'Não consegui guardar a chave.', 'Tente de novo.'); pintarPorta(); return; }
     $('ent-chave').value = ''; ent.fase = 'vazio'; iniciar(true); return;   // a chave segue só para o `Srv`, que a guarda
@@ -1332,16 +1349,9 @@ async function conferir(auto) {
 }
 $('entrada').onsubmit = e => { e.preventDefault(); conferir(false); };
 const verSenha = (campo, botao) => { const c = $(campo), v = c.type === 'password'; c.type = v ? 'text' : 'password'; $(botao).textContent = v ? 'Ocultar' : 'Mostrar'; $(botao).setAttribute('aria-pressed', v); };
-$('ent-ver').onclick = () => verSenha('ent-chave', 'ent-ver'); $('res-ver').onclick = () => verSenha('chave', 'res-ver');
+$('ent-ver').onclick = () => verSenha('ent-chave', 'ent-ver');
 $('ent-alterar').onclick = () => { ent.alterar = true; $('ent-end').value = semEsquema(ent.end); pintarPorta(); $('ent-end').focus(); };
 $('ent-padrao').onclick = () => { $('ent-end').value = semEsquema(padraoEnd()); $('ent-end').focus(); };
-$('ent-reserva').onclick = () => { if (!ent.ocupado) entVista('reserva'); };
-$('res-voltar').onclick = () => { resMsg(); entVista('chave'); };
-$('entrar').onsubmit = e => {
-  e.preventDefault(); const v = $('chave').value.trim();
-  if (!v) { resMsg('Falta a chave.', 'Cole a chave de acesso do GitHub.'); $('chave').focus(); return; }
-  localStorage.setItem(Dados.CHAVE, v); $('chave').value = ''; iniciar();
-};
 $('sair').onclick = () => { $('sair-conf').hidden = false; $('sair-sim').focus({ preventScroll: true }); $('sair-conf').scrollIntoView({ block: 'end' }); };   // a confirmação aparece inteira, com os dois botões
 $('sair-nao').onclick = () => { $('sair-conf').hidden = true; $('sair').focus(); };
 $('sair-sim').onclick = async () => {
