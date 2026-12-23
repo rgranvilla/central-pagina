@@ -28,12 +28,32 @@
     </form>
   <div id="equipe" class="equipe" role="group" aria-label="Equipe agora" hidden></div>
   </header>
-  <form id="entrar" class="panel" hidden>
-    <label for="chave">Chave de acesso do GitHub</label>
-    <input id="chave" type="password" autocomplete="off" spellcheck="false" required>
-    <p class="muted small">Fica guardada só neste aparelho e é enviada só ao GitHub.</p>
-    <button class="btn go">Entrar</button>
-  </form>
+  <div id="porta" class="ent" hidden>
+    <div class="ent-top"><svg class="ent-cer" width="58" height="41" viewBox="0 0 74 52" role="img" aria-label="Cérebro da Central"><ellipse cx="26" cy="26" rx="20" ry="18" class="e1"/><ellipse cx="48" cy="26" rx="20" ry="18" class="e2"/><circle cx="20" cy="20" r="2" class="c1"/><circle cx="32" cy="30" r="2" class="c3"/><circle cx="44" cy="18" r="2" class="c2"/><circle cx="54" cy="32" r="2" class="c3"/><circle cx="38" cy="38" r="1.6" class="c1"/></svg><div><div class="ent-h" role="heading" aria-level="1">Central</div><div class="ent-sub" id="ent-sub">Entre para ver a sua mesa</div></div></div>
+    <form id="entrada" class="ent-f" novalidate>
+      <div class="ent-grp"><label for="ent-chave" class="ent-lb">Chave da Central</label>
+        <div class="ent-fld" id="ent-fld"><input id="ent-chave" type="password" autocomplete="off" spellcheck="false" placeholder="Cole a chave aqui"><button type="button" class="lk" id="ent-ver" aria-pressed="false">Mostrar</button></div></div>
+      <p class="ent-hp" id="ent-dica">Fica guardada só neste aparelho e vai só ao servidor da Central.</p>
+      <div class="ent-msg" id="ent-msg" hidden></div>
+      <div class="ent-grp" id="ent-end-grp" hidden><label for="ent-end" class="ent-lb">Endereço do servidor</label>
+        <div class="ent-fld"><input id="ent-end" class="mn" type="text" inputmode="url" autocomplete="off" spellcheck="false"></div>
+        <p class="ent-hp">Só mude se a Central tiver mudado de lugar. <button type="button" class="lk" id="ent-padrao">Voltar ao endereço padrão</button></p></div>
+      <button class="btn go ent-btn" id="ent-ir">Entrar</button>
+      <div class="ent-srv" id="ent-srv"><span class="ent-dot" id="ent-dot"></span><span>Servidor <span class="mn" id="ent-host"></span></span><button type="button" class="lk" id="ent-alterar" aria-expanded="false">Alterar</button></div>
+      <hr class="ent-sep">
+      <div class="ent-alt" id="ent-alt"><button type="button" class="lk" id="ent-reserva">Entrar pela reserva do GitHub</button><p class="ent-hp" id="ent-alt-dica">Para quando o servidor estiver fora do ar.</p></div>
+    </form>
+    <form id="entrar" class="ent-f" novalidate hidden>
+      <div class="ent-msg info"><b>Só para ler.</b> A reserva mostra a cópia guardada no GitHub. Pedidos, respostas e mensagens feitos aqui não chegam à Central.</div>
+      <div class="ent-grp"><label for="chave" class="ent-lb">Chave de acesso do GitHub</label>
+        <div class="ent-fld"><input id="chave" type="password" autocomplete="off" spellcheck="false" placeholder="Cole a chave aqui"><button type="button" class="lk" id="res-ver" aria-pressed="false">Mostrar</button></div></div>
+      <p class="ent-hp">Fica guardada só neste aparelho e vai só ao GitHub.</p>
+      <div class="ent-msg err" id="res-msg" role="alert" hidden></div>
+      <button class="btn ent-btn">Entrar na reserva</button>
+      <hr class="ent-sep">
+      <div class="ent-alt"><button type="button" class="lk" id="res-voltar">Voltar para a chave da Central</button></div>
+    </form>
+  </div>
   <div id="fora" class="panel" role="alert" hidden><p id="fora-txt"></p><button type="button" class="btn go" id="fora-tentar">Tentar agora</button></div>
   <div id="esqueleto" aria-hidden="true" hidden>
     <div class="osso-l"><i class="osso a"></i><i class="osso b"></i></div>

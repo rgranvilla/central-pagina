@@ -37,7 +37,7 @@ header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:16p
 .opts,.tips li{grid-template-columns:minmax(0,1fr)}.tips .btn{justify-self:start}
 .fab{display:block;position:fixed;z-index:4;right:16px;bottom:max(16px,env(safe-area-inset-bottom));min-height:52px;padding:0 24px;border-radius:26px;box-shadow:0 4px 18px #0006}
 #ask{display:none}#ask.on{display:grid;position:fixed;z-index:6;inset:auto 0 0;grid-template-columns:1fr 1fr;gap:10px;background:var(--panel);border-top:1px solid var(--field);border-radius:18px 18px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom));box-shadow:0 -10px 40px #0007}#ask>*{grid-column:1/-1}#ask #close{display:block;grid-column:1}#ask .go{grid-column:2}#ask .btn{text-align:center}.toast{bottom:84px}}
-#entrar,#servidor{max-width:30rem;display:grid;gap:12px;padding:20px}#entrar label,#servidor label{font-weight:600}.rc.falha{color:var(--warn)}a.lk{display:inline-flex;align-items:center;justify-self:start}#estado.falha{color:var(--bad)}
+#servidor{max-width:30rem;display:grid;gap:12px;padding:20px}#servidor label{font-weight:600}.rc.falha{color:var(--warn)}a.lk{display:inline-flex;align-items:center;justify-self:start}#estado.falha{color:var(--bad)}
 #app{display:grid;gap:18px;min-width:0}#app>*{min-width:0}
 textarea{resize:vertical}
 .det{background:var(--sunk);border-radius:8px;padding:10px 14px;display:grid;gap:4px}.det b{font-size:14px;font-weight:600}.det p{white-space:pre-line;max-width:68ch}.lk:disabled{color:var(--muted);text-decoration:none;cursor:default}
@@ -230,3 +230,25 @@ body.cel .conversa:not(.aberta){min-width:0;width:auto;right:12px;left:auto}body
 /* espaço no fim das listas (Mesa e Painel) para o último item rolar acima da pílula da conversa: pílula (50 px) + a distância dela ao rodapé + 16 px */
 body:has(.conversa:not(.aberta)) main{padding-bottom:88px}
 body.cel:has(.conversa:not(.aberta)) main{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+
+/* entrada: a chave do servidor é o caminho; a reserva do GitHub é a exceção */
+body.entrando header,body.entrando #faixa{display:none}body.entrando main{grid-template-columns:minmax(0,1fr)}
+.ent{width:min(26rem,100%);justify-self:center;margin:6vh 0 0;display:grid;gap:12px;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.ent-top{display:flex;align-items:center;gap:12px;margin-bottom:6px}.ent-h{font:600 24px/1.1 var(--display)}.ent-sub{font-size:13px;color:var(--muted);margin-top:2px}
+.ent-f{display:grid;gap:12px;min-width:0}.ent-grp{display:grid;gap:6px;min-width:0}.ent-lb{font-size:13px;font-weight:600}
+.ent-fld{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--field);border-radius:8px;background:var(--bg)}.ent-fld:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.ent-fld input{flex:1;min-width:0;border:0;background:none;padding:0;min-height:42px;outline:0}.ent-fld input[type=password]:not(:placeholder-shown){letter-spacing:.08em}.ent-fld.err{border-color:var(--bad)}.ent-fld.off{opacity:.6}
+.ent-fld .lk{font-size:12.5px;min-height:32px;flex:none}.mn{font-family:var(--mono);font-size:12.5px}
+.ent-hp{font-size:12px;color:var(--muted);line-height:1.45}.ent-hp .lk{font-size:12.5px;min-height:0;padding:0}
+.ent-btn{justify-content:center;text-align:center;display:flex;align-items:center;gap:8px;font-weight:600;width:100%}.ent-btn.espera{opacity:.7;cursor:default}
+.ent-spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent-fg);border-right-color:transparent;flex:none}
+@media(prefers-reduced-motion:no-preference){.ent-spin{animation:gira .9s linear infinite}@keyframes gira{to{transform:rotate(360deg)}}}
+.ent-srv{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);min-width:0}.ent-srv>span:nth-child(2){min-width:0;overflow-wrap:anywhere}.ent-srv .lk{margin-left:auto;font-size:12.5px;flex:none}
+.ent-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ok)}.ent-dot.warn{background:var(--warn)}
+.ent-sep{height:1px;border:0;background:var(--line);margin:4px 0;width:100%}
+.ent-alt{display:grid;gap:4px;justify-items:start}.ent-alt .lk{padding:0}.ent-alt.hi{padding:10px 12px;border:1px solid var(--warn);border-radius:8px;background:var(--warn-soft)}.ent-alt .lk[aria-disabled=true]{opacity:.45;cursor:default}
+.ent-msg{font-size:13px;line-height:1.45;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--sunk);overflow-wrap:anywhere}.ent-msg b{color:var(--fg)}
+.ent-msg.err{border-color:var(--bad);background:var(--bad-soft)}.ent-msg.err b{color:var(--bad)}.ent-msg.warn{border-color:var(--warn);background:var(--warn-soft)}.ent-msg.warn b{color:var(--warn)}
+.ent-cer ellipse{fill:none;stroke-width:1;stroke-dasharray:1 4}.ent-cer .e1{stroke:var(--accent)}.ent-cer .e2{stroke:var(--f2)}.ent-cer .c1{fill:var(--accent)}.ent-cer .c2{fill:var(--f2)}.ent-cer .c3{fill:var(--warn)}
+.ent-cer.cinza ellipse{stroke:var(--field)}.ent-cer.cinza circle{fill:var(--field)}
+@media(max-width:560px){.ent{margin-top:2vh;padding:20px;border-radius:12px}.ent-fld{min-height:48px}.ent-btn{min-height:48px;font-size:15px}.ent-fld input{font-size:16px}}
