@@ -597,7 +597,7 @@ const Voz = (() => {
   function rota(de) {
     if (!motor || !de) return null;
     const e = motor.estado; let v = ['satie', 'poulenc', 'debussy'].includes(de) ? 'kokoro' : 'piper';   // as três usam o mesmo modelo, cada uma com o seu estilo
-    if (v === 'kokoro' && (e.kokoro === 'semwebgpu' || (e.kokoro === 'pronto' && !motor.temEstilo(de)))) v = 'piper';   // sem WebGPU (ou sem o estilo dela), fala com a voz do Ravel
+    if (v === 'kokoro' && (e.kokoro !== 'pronto' || ruins.has('kokoro') || !motor.temEstilo(de))) v = 'piper';   // Kokoro ainda carregando, que falhou, sem WebGPU ou sem o estilo dela: fala com a voz do Ravel (com o servidor ligado não há áudio gravado de reserva)
     return e[v] === 'pronto' && !ruins.has(v) ? v : null;
   }
   let soltar = null;   // desligar a voz solta a fala em curso
