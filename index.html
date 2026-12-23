@@ -17,7 +17,7 @@
   <aside id="painel" class="painel" aria-label="Painel" hidden></aside>
   <div class="corpo">
   <header>
-    <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p><button type="button" class="lk small" id="voz" aria-pressed="false" hidden>Ligar a voz</button><div id="voz-prog" class="voz-prog" hidden></div></div></div>
+    <div class="brand"><canvas id="brain" aria-hidden="true"></canvas><div><h1>Central</h1><p class="muted small" id="estado" role="status"></p></div></div>
     <form id="ask" hidden>
       <label for="novo">O que você precisa?</label>
       <div class="ask-c"><input id="novo" maxlength="500" autocomplete="off"><kbd class="kbd" aria-hidden="true">⌘K</kbd></div>
@@ -68,22 +68,42 @@
     <section id="s-use" class="use" hidden></section>
     <div id="lists"></div>
     <section id="s-pesq" class="pesq" hidden></section>
-    <div id="rodape"><button type="button" class="lk" id="sair">Esquecer a chave neste aparelho</button><button type="button" class="lk" id="srv-abrir" aria-expanded="false">Servidor da Central</button></div>
-    <form id="servidor" class="panel" hidden>
-      <p id="srv-sit" class="muted" role="status"></p>
-      <label for="srv-end" title="Com o servidor ligado, a página lê e grava tudo por ele.">Endereço do servidor</label>
-      <input id="srv-end" type="url" autocomplete="off" spellcheck="false" placeholder="https://central.devtrails.com.br">
-      <label for="srv-chave">Chave do servidor</label>
-      <div class="srv-chave"><input id="srv-chave" type="password" autocomplete="off" spellcheck="false"><button type="button" class="lk" id="srv-ver" aria-pressed="false">Mostrar</button></div>
-      <div class="srv-acao"><button class="btn go">Salvar e testar</button><span id="srv-msg" class="muted small" role="status"></span></div>
-      <button type="button" class="lk" id="srv-desligar" hidden>Desligar o servidor</button>
-    </form>
+    <div id="rodape"><button type="button" class="cfg-lin" id="srv-abrir" aria-haspopup="dialog" aria-expanded="false"><span class="cfg-dot" id="cfg-dot"></span><span class="cfg-n">Configurações</span><span class="cfg-sit" id="cfg-sit"></span></button></div>
   </div>
   </div>
 </main>
 <section id="conversa" class="conversa" aria-label="Conversa" hidden></section>
 <button class="btn go fab" id="fab" hidden>Pedir</button>
 <nav id="bbar" class="bbar" aria-label="Seções" hidden><button type="button" id="b-mesa" class="bb"><span>Mesa</span><b id="b-mesa-n" hidden></b></button><button type="button" id="b-pesq" class="bb"><span>Pesquisas</span></button><button type="button" id="b-painel" class="bb"><span>Painel</span></button></nav>
+<div id="cfg" class="cfg-fundo" hidden>
+  <div class="cfg-md" role="dialog" aria-modal="true" aria-labelledby="cfg-t">
+    <span class="cfg-al" aria-hidden="true"></span>
+    <div class="cfg-mh"><h2 id="cfg-t">Configurações</h2><button type="button" class="btn" id="cfg-fechar">Fechar</button></div>
+    <div class="cfg-mb">
+      <section class="cfg-sc" id="voz-bloco" aria-labelledby="cfg-st-voz" hidden>
+        <h3 class="cfg-st" id="cfg-st-voz">Voz</h3>
+        <div class="cfg-ln"><div><div class="cfg-nm" id="voz-nome">Ler as mensagens em voz alta</div><div class="muted small">As vozes ficam guardadas neste aparelho.</div></div><button type="button" class="cfg-tg" id="voz" role="switch" aria-checked="false" aria-pressed="false" aria-labelledby="voz-nome" hidden></button></div>
+        <div id="voz-prog" class="voz-prog" hidden></div>
+      </section>
+      <section class="cfg-sc" aria-labelledby="cfg-st-srv">
+        <h3 class="cfg-st" id="cfg-st-srv">Servidor da Central</h3>
+        <form id="servidor">
+          <div class="cfg-ln"><span class="cfg-dot" id="srv-dot"></span><p id="srv-sit" class="cfg-nm" role="status"></p><span class="muted small" id="srv-ms"></span></div>
+          <label for="srv-end" title="Com o servidor ligado, a página lê e grava tudo por ele.">Endereço do servidor</label>
+          <input id="srv-end" type="url" autocomplete="off" spellcheck="false" placeholder="https://central.devtrails.com.br">
+          <label for="srv-chave">Chave do servidor</label>
+          <div class="srv-chave"><input id="srv-chave" type="password" autocomplete="off" spellcheck="false"><button type="button" class="lk" id="srv-ver" aria-pressed="false">Mostrar</button></div>
+          <div class="srv-acao"><button class="btn go">Salvar e testar</button><span id="srv-msg" class="muted small" role="status"></span><button type="button" class="lk" id="srv-desligar" hidden>Desligar o servidor</button></div>
+        </form>
+      </section>
+      <section class="cfg-sc" aria-labelledby="cfg-st-ap">
+        <h3 class="cfg-st" id="cfg-st-ap">Este aparelho</h3>
+        <div class="cfg-ln"><div><div class="cfg-nm">Esquecer a chave neste aparelho</div><div class="muted small">Você volta para a tela de entrada. Nada é apagado na Central.</div></div><button type="button" class="btn dg" id="sair">Esquecer</button></div>
+        <div id="sair-conf" class="cfg-conf" role="alert" hidden><p><b>Esquecer a chave?</b> A chave sai deste aparelho e você volta para a tela de entrada.</p><div class="cfg-ac"><button type="button" class="btn dg" id="sair-sim">Sim, esquecer</button><button type="button" class="btn" id="sair-nao">Cancelar</button></div></div>
+      </section>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast" hidden><span id="msg" role="status"></span><button id="undo">Desfazer</button></div>
 <script src="dados.js?v=63e55257c5"></script>
 <script src="app.js?v=63e55257c5"></script>
