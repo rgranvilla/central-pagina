@@ -302,17 +302,24 @@ function indicadores() {
 const regAbertos = new Set(), pesqAbertas = new Set(), topFechados = new Set();
 const diaHora = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const SP = { wait: ['wait', 'Espera você'], run: ['run', 'Em andamento'], done: ['done', 'Concluída'] };
-function pesquisas() {
-  const c = $('s-pesq'), v = J.filter(j => cur === 'all' || j.id === cur).flatMap(j => (D.pesquisas?.[j.id] || []).map(([id, p]) => {
+/* a lista das pesquisas, a mesma para a seção da Mesa e para a tela de Pesquisas do computador */
+function pesqItens() {
+  return J.filter(j => cur === 'all' || j.id === cur).flatMap(j => (D.pesquisas?.[j.id] || []).map(([id, p]) => {
     const ped = p.pedido && P.find(x => x.k === `${j.id}/${p.pedido}` && x.s === 'wait');
     return { ...p, k: `${j.id}/${id}`, j: j.id, ped, e: ped ? 'wait' : p.s === 'concluida' ? 'done' : 'run', tk: `${j.id}/${p.topico || ''}` };
   }));
-  c.hidden = !v.length; if (!v.length) return;
+}
+function pesqGrupos(v) {   // por tema; a que espera você sobe, no tema e na lista inteira
   const ordem = { wait: 0, run: 1, done: 2 }, conta = (l, e) => l.filter(p => p.e === e).length;
-  const grupos = [...new Set(v.map(p => p.tk))].map(tk => {
+  return [...new Set(v.map(p => p.tk))].map(tk => {
     const l = v.filter(p => p.tk === tk).sort((a, b) => ordem[a.e] - ordem[b.e] || (a.em < b.em ? 1 : -1)), [j, id] = tk.split('/');
     return { tk, l, n: (D.topicos?.[j] || []).find(t => t.id === id)?.nome || (id ? id : 'Sem tópico'), j };
   }).sort((a, b) => (conta(b.l, 'wait') > 0) - (conta(a.l, 'wait') > 0) || (a.l[0].em < b.l[0].em ? 1 : -1));
+}
+function pesquisas() {
+  const c = $('s-pesq'), v = pesqItens(), conta = (l, e) => l.filter(p => p.e === e).length;
+  c.hidden = !v.length; if (!v.length) return;
+  const grupos = pesqGrupos(v);
   const caixa = el('div', 'pq-g');
   grupos.forEach(g => {
     const t = el('details', 'panel pq-t'), s = el('summary'), b = el('b', '', g.n + (cur === 'all' && J.length > 1 ? ' · ' + nome(g.j) : '')), r = el('span', 'muted small');
@@ -336,9 +343,38 @@ function pesquisas() {
   c.replaceChildren(el('h2', '', 'Pesquisas'), caixa);
 }
 
+/* ---------- Pesquisas no computador (a partir de 1280 px): trilho, lista por tema e, nas próximas etapas, o leitor ----------
+   Mesma massa de dados da seção da Mesa; nenhum campo novo. Fica na mesma página: #pesquisas no endereço liga a tela. */
+const quandoCurto = iso => !iso ? '' : hoje(iso) ? 'hoje' : new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+let deskV = location.hash === '#pesquisas' ? 'pesq' : 'mesa';
+function irDesk(v, foco) {
+  deskV = v; history.replaceState(null, '', v === 'pesq' ? '#pesquisas' : location.pathname + location.search); scrollTo({ top: 0 });
+  deskVista(); if (foco) foco();
+}
+function deskVista() {
+  const on = !!D && larga.matches && dentroAgora && deskV === 'pesq', v = $('v-pesq');
+  document.body.classList.toggle('pesq-desk', on); v.hidden = !on; if (!on) return;
+  const n = V().filter(p => p.s === 'wait').length, m = $('tr-mesa');
+  m.setAttribute('aria-label', n ? `Mesa, ${n} ${n > 1 ? 'esperam' : 'espera'}` : 'Mesa'); m.title = m.getAttribute('aria-label'); $('tr-mesa-n').hidden = !n;
+  const itens = pesqItens(), c = $('pq-grupos');
+  if (!itens.length) { c.replaceChildren(el('p', 'muted vazio', 'Nenhuma pesquisa ainda.')); return; }
+  c.replaceChildren(...pesqGrupos(itens).map(g => {
+    const caixa = el('section', 'pq2-g'), ul = el('ul', 'pq2-u'); caixa.setAttribute('aria-label', g.n);
+    caixa.append(el('div', 'pq2-n', g.n + (cur === 'all' && J.length > 1 ? ' · ' + nome(g.j) : '')));
+    g.l.forEach(p => {
+      const li = el('li', 'pq2-r ' + p.e), m = el('span', 'pq2-m'), q = quandoCurto(p.em || p.criada);
+      m.append(el('i'), `${SP[p.e][1]}${q ? ' · ' + q : ''}`); li.append(el('span', 'pq2-t', p.titulo), m); ul.append(li);
+    });
+    caixa.append(ul); return caixa;
+  }));
+}
+$('tr-mesa').onclick = () => irDesk('mesa', () => document.querySelector('.p-nav button')?.focus({ preventScroll: true }));
+$('tr-and').onclick = () => { irDesk('mesa'); const e = $('s-run'); if (e) { ir(e); e.tabIndex = -1; e.focus({ preventScroll: true }); } };
+addEventListener('hashchange', () => { deskV = location.hash === '#pesquisas' ? 'pesq' : 'mesa'; deskVista(); });
+
 /* ---------- desenhar sem tirar o foco de quem está escrevendo ---------- */
 function draw() {
-  projetos(); frentes(); ambientes(); indicadores(); consumo(); pesquisas(); conversa();
+  projetos(); frentes(); ambientes(); indicadores(); consumo(); pesquisas(); deskVista(); conversa();
   const A = el('div'), B = el('div');[[A, 0], [B, 1], [B, 2], [B, 3]].forEach(([c, i]) => { const s = sec(G[i]); if (s) c.append(s); });
   const L = $('lists');
   if (painelOn) { const C = B, D3 = el('div'); [...B.children].forEach(s => { if (s.id === 's-queue' || s.id === 's-done') D3.append(s); }); const vaz = !V().some(p => p.s === 'wait'); L.className = vaz ? 'tres dois' : 'tres'; L.replaceChildren(...(vaz ? [el('p', 'nada-espera', 'Nada espera você agora')] : [A]), ...[C, D3].filter(c => c.children.length)); }
@@ -790,7 +826,7 @@ function linhaEstado() {
 }
 function pintarEstado() {
   pintarCfg();
-  const e = $('estado'), l = linhaEstado();
+  const e = $('estado'), l = linhaEstado(), q = $('pq-estado'); q.textContent = l.t; q.classList.toggle('aviso', !!l.aviso); q.classList.toggle('falha', !!l.falha);
   e.textContent = l.t; e.title = l.dica || ''; e.classList.toggle('falha', !!l.falha); e.classList.toggle('aviso', !!l.aviso); e.classList.toggle('ao-vivo', !!l.vivo);
   const f = faixaAtual(), z = $('faixa');
   if (f?.queda) { semVista = true; filaVista = new Set([...filaVista, ...guardados().map(i => i.id)]); }
@@ -876,7 +912,7 @@ function textoVoz(on) { return on ? 'Ligada' : 'Desligada'; }   // o texto é s�
 function vozRetexto() { const b = $('voz'); b.textContent = textoVoz(b.getAttribute('aria-pressed') === 'true'); }
 function painelNav() {
   const n = el('div', 'p-nav'); n.setAttribute('role', 'group'); n.setAttribute('aria-label', 'Seção');
-  const m = btn('', 'Mesa', () => { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); }), q = btn('', 'Pesquisas', () => { const e = $('s-pesq'); if (e && !e.hidden) ir(e); });
+  const m = btn('', 'Mesa', () => { fr = null; scrollTo({ top: 0, behavior: 'smooth' }); }), q = btn('', 'Pesquisas', () => irDesk('pesq', () => $('pq-tit').focus({ preventScroll: true })));
   m.setAttribute('aria-pressed', true); q.setAttribute('aria-pressed', false); n.append(m, q);
   const f = btn('lk p-fechar', 'Recolher o painel', () => painelSobre(false)), d = el('div', 'p-topo'); d.append(f, n); return d;
 }
@@ -962,7 +998,7 @@ function situacaoServidor() {
 }
 /* ---------- janela de Configurações: voz, servidor da Central e este aparelho ---------- */
 let cfgOrigem = null;
-const FUNDO = () => [document.querySelector('main'), $('conversa'), $('fab'), $('bbar'), $('faixa')];   // o que fica parado (inert) enquanto a janela está aberta
+const FUNDO = () => [document.querySelector('main'), $('v-pesq'), $('conversa'), $('fab'), $('bbar'), $('faixa')];   // o que fica parado (inert) enquanto a janela está aberta
 const cfgAberta = () => !$('cfg').hidden;
 function abrirCfg(foco) {
   if (!cfgAberta()) {
