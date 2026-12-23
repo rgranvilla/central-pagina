@@ -989,7 +989,7 @@ function equipe() {
     const z = sessaoDados(d), [en] = ESTS[z.est], x = btn('eq', '', () => abrirSessao(d)), s = el('span', 'eq-i', quem(d)[0]), t = el('span', 'eq-t'), pt = el('i', 'eq-d');
     const f = z.est === 'esp' ? `Espera você · ${z.wait[0].t}` : z.est === 'trab' ? (z.run.length > 1 ? `${z.run.length} em andamento · ` : '') + z.run[0].t : 'Sem trabalho no momento';
     s.style.background = corSessao(d); pt.style.setProperty('--c', ESTS[z.est][1]); t.append(el('b', '', quem(d)), el('span', '', f));
-    x.dataset.s = d; x.setAttribute('aria-haspopup', 'dialog'); x.setAttribute('aria-pressed', sdAberta === d); x.setAttribute('aria-label', `${quem(d)}, ${en.toLowerCase()}. ${f}`); x.title = `${quem(d)}: ${f}`; x.append(s, t, pt); return x;
+    x.dataset.s = d; x.dataset.nome = quem(d); x.setAttribute('aria-haspopup', 'dialog'); x.setAttribute('aria-pressed', sdAberta === d); x.setAttribute('aria-label', `${quem(d)}, ${en.toLowerCase()}. ${f}`); x.title = `${quem(d)}: ${f}`; x.append(s, t, pt); return x;
   }));
   if (foco) c.querySelector(`[data-s="${foco}"]`)?.focus({ preventScroll: true });
 }

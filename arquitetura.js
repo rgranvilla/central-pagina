@@ -451,7 +451,7 @@ const Arq = (() => {
     let sel = null; if (ativo && lista(p.achados, 20).length > 1) { sel = el('select'); sel.id = 'aq-ach'; sel.append(new Option('Qual achado? (opcional)', '')); lista(p.achados, 20).forEach(a => sel.append(new Option(`${Math.floor(Number(obj(a).n) || 0) || '?'} · ${txt(obj(a).ponto, 80)}`, String(Math.floor(Number(obj(a).n) || 0))))); }
     OPC.forEach(([k, rot, cons]) => {
       const b = btn('aq-op', '', () => { const n = k === 'aprofundar' && sel?.value ? `: achado ${sel.value}` : ''; C.responder(r.card, rot + n); });
-      const exp = (r.card?.o || []).find(o => o.r === rot)?.c || cons; b.dataset.f = 'op-' + k; b.title = exp; b.append(rot, el('small', '', exp));
+      const exp = (r.card?.o || []).find(o => o.r === rot)?.c || cons; const sm = el('small', '', exp); sm.id = 'aq-cons-' + k; b.dataset.f = 'op-' + k; b.dataset.cons = exp; b.title = exp; b.setAttribute('aria-describedby', sm.id); b.append(rot, sm);   // a consequência: uma linha sob o rótulo, completa no title, na descrição acessível e (foco/hover) acima da barra
       if (!ativo) { b.disabled = true; b.setAttribute('aria-pressed', k === escolhida); } ops.append(b);
     });
     const m = el('div', 'aq-cf'); m.id = 'aq-conf'; m.tabIndex = -1; m.setAttribute('role', 'status');
