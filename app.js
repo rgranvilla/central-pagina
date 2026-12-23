@@ -371,6 +371,7 @@ function deskVista() {
   document.body.classList.toggle('pesq-desk', on || (onA && larga.matches)); document.body.classList.toggle('arq-desk', onA); v.hidden = !on; $('v-arq').hidden = !onA;   // pesq-desk também vale para a Arquitetura: é "tela própria, sem a Mesa"
   menuLugar(on ? 'pq-menu' : onA && larga.matches ? 'aq-menu' : null); pintarMenu();
   if (onA) Arq.pintar($('aq-corpo')); else Arq.sair();
+  barra();   // dentro da Arquitetura nenhum item da barra de baixo fica marcado
   if (!on) return;
   document.querySelectorAll('.pq2-f').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === pqFiltro));
   const itens = pesqItens(), grupos = pesqGrupos(itens.filter(pqVisivel)), flat = grupos.flatMap(g => g.l), c = $('pq-grupos');
@@ -1078,7 +1079,7 @@ function irVista(v) { if (deskV !== 'mesa') irDesk('mesa'); vista = v; if (v ===
 function barra() {
   const on = cel.matches && dentroAgora; document.body.classList.toggle('cel', on); if (on) $('novo').placeholder = 'O que você precisa? Peça algo'; else if (!painelOn) $('novo').removeAttribute('placeholder'); document.body.dataset.vista = on ? vista : '';
   const b = $('bbar'); b.hidden = !on; if (!on) return;
-  [['mesa', 'b-mesa'], ['pesq', 'b-pesq'], ['painel', 'b-painel']].forEach(([v, id]) => { const x = $(id); x.setAttribute('aria-pressed', vista === v); x.classList.toggle('on', vista === v); if (vista === v) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  [['mesa', 'b-mesa'], ['pesq', 'b-pesq'], ['painel', 'b-painel']].forEach(([v, id]) => { const x = $(id), marca = vista === v && deskV !== 'arq'; x.setAttribute('aria-pressed', marca); x.classList.toggle('on', marca); if (marca) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   const n = V().filter(p => p.s === 'wait').length; $('b-mesa-n').textContent = n || ''; $('b-mesa-n').hidden = !n;
 }
 ['mesa', 'pesq', 'painel'].forEach(v => { $('b-' + v).onclick = () => irVista(v); });

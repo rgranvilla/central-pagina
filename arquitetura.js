@@ -20,6 +20,8 @@ const Arq = (() => {
   const ramo = r => !r || r === 'main' || r === 'master' ? 'ramo principal' : 'ramo ' + r;
   const mono = (t, c = '') => el('span', 'aq-mono ' + c, t);
   const plural = (v, um, varios) => { const n = Number(v); return Number.isFinite(n) && String(v).trim() !== '' ? `${txt(n.toLocaleString('pt-BR'), 20)} ${n === 1 ? um : varios}` : `${txt(v, 60)} ${varios}`; };
+  const SING = { funções: 'função', linhas: 'linha', arquivos: 'arquivo', rotas: 'rota', pacotes: 'pacote', testes: 'teste', modelos: 'modelo', importações: 'importação', ligações: 'ligação', caixas: 'caixa', módulos: 'módulo', classes: 'classe', telas: 'tela', passos: 'passo', itens: 'item' };
+  const singular = t => t.replace(/\b(1|um|uma) (funções|linhas|arquivos|rotas|pacotes|testes|modelos|importações|ligações|caixas|módulos|classes|telas|passos|itens)\b/gi, (_, n, w) => `${n} ${SING[w.toLowerCase()]}`);   // "1 funções" e "uma funções" nos textos que vêm prontos do documento
   const num = n => typeof n === 'number' ? n.toLocaleString('pt-BR') : txt(n, 40);
 
   /* ---------- medir texto (para cortar com "…" sem estourar a caixa) ---------- */
@@ -42,7 +44,7 @@ const Arq = (() => {
     for (const n of lista(d.nos, LIM.nos)) {
       const id = txt(n?.id, 40); if (!id || ids.has(id)) { r.ign++; continue; } ids.add(id);
       const i = (x, a, b) => Number.isInteger(x) && x >= a && x < b ? x : null;
-      r.nos.push({ id, titulo: txt(n.titulo, 80) || id, sub: txt(n.sub, 120), grupo: r.grupos.some(g => g.id === n.grupo) ? n.grupo : '', achado: i(n.achado, 1, 1000) || 0, nivel: n.nivel === 'critico' || n.nivel === 'atencao' ? n.nivel : '', marca: n.marca === 'muda' ? 'muda' : '', col: i(n.col, 0, 12), lin: i(n.lin, 0, 40) });
+      r.nos.push({ id, titulo: singular(txt(n.titulo, 80)) || id, sub: singular(txt(n.sub, 120)), grupo: r.grupos.some(g => g.id === n.grupo) ? n.grupo : '', achado: i(n.achado, 1, 1000) || 0, nivel: n.nivel === 'critico' || n.nivel === 'atencao' ? n.nivel : '', marca: n.marca === 'muda' ? 'muda' : '', col: i(n.col, 0, 12), lin: i(n.lin, 0, 40) });
     }
     const vistos = new Set();
     for (const l of lista(d.ligacoes, LIM.ligs)) {
@@ -86,7 +88,7 @@ const Arq = (() => {
     ids.forEach((id, idx) => { const f = faixaDe.get(gDe(id)), k = f + ':' + col.get(id); if (!celulas.has(k)) celulas.set(k, []); celulas.get(k).push({ id, o: nos.get(id).lin !== null ? nos.get(id).lin : 1000 + idx }); });
     for (const [k, l] of celulas) { const [f, c] = k.split(':').map(Number); l.sort((a, b) => a.o - b.o).forEach((x, r) => { pos.set(x.id, { f, c, r }); linhas[f] = Math.max(linhas[f], r + 1); }); }
     const ncol = Math.max(...[...pos.values()].map(p => p.c)) + 1, gap = Array(ncol).fill(GAP0);
-    E.forEach(l => { if (l.rotulo) { const g = Math.min(pos.get(l.de).c, pos.get(l.para).c); gap[g] = Math.max(gap[g], larguraRotulo(l.rotulo) + 24); } });
+    E.forEach(l => { if (l.rotulo) { const ca = pos.get(l.de).c, cb = pos.get(l.para).c, g = Math.abs(ca - cb) > 1 ? Math.max(ca, cb) - 1 : Math.min(ca, cb); gap[g] = Math.max(gap[g], larguraRotulo(l.rotulo) + 32); } });   // ligação que cruza colunas: o rótulo mora no vão logo antes do destino
     const xs = []; let x = M; for (let c = 0; c < ncol; c++) { xs.push(x); x += cw + gap[c]; }
     const y0 = []; let y = M + (faixas[0].gs.some(Boolean) ? 32 : 0);
     faixas.forEach((f, i) => { if (i) y += 32 + (f.gs.some(Boolean) ? 32 : 0); y0.push(y); y += (linhas[i] - 1) * ROW + 56; });
@@ -103,15 +105,17 @@ const Arq = (() => {
       const P = t => { const u = 1 - t; return [u * u * u * x1 + 3 * u * u * t * (x1 + dx) + 3 * u * t * t * (x2 - dx) + t * t * t * x2, u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y2]; };
       const xc = x1 + L.gap[e.c] / 2; let melhor = [x1, y1], dist = 1e9;
       for (let i = 0; i <= 60; i++) { const p = P(i / 60), q = Math.abs(p[0] - xc); if (q < dist) { dist = q; melhor = p; } }
-      return { d: `M${x1} ${y1}C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}`, rev, modo: 'vao', ax: xc, ay: melhor[1] };
+      /* um candidato por vão que a ligação atravessa (o rótulo fica na própria linha, no meio do trecho, longe das pontas) */
+      const cand = []; for (let g = e.c; g < d.c; g++) { const xg = L.xs[g] + L.cw + L.gap[g] / 2; let m = [xg, y1], q0 = 1e9; for (let i = 0; i <= 120; i++) { const p = P(i / 120), q = Math.abs(p[0] - xg); if (q < q0) { q0 = q; m = p; } } cand.push({ x: xg, y: m[1], g }); }
+      return { d: `M${x1} ${y1}C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}`, rev, modo: 'vao', ax: xc, ay: melhor[1], cand, ponta: rev ? [[x1, y1], [x2, y2]] : [[x1, y1], [x2, y2]] };
     }
     const rev = a.y > b.y, [e, d, he] = rev ? [b, a, hb] : [a, b, ha];            // e: o de cima; d: o de baixo
     if (d.y - e.y <= ROW + 1 && e.f === d.f) {                                        // vizinhos: reta de uma caixa à outra; o rótulo fica na faixa livre entre as linhas
       const x = e.x + L.cw / 2;
-      return { d: `M${x} ${e.y + he}L${x} ${d.y}`, rev, modo: 'faixa', ax: x + 8, ay: (e.y + he + d.y) / 2 };
+      return { d: `M${x} ${e.y + he}L${x} ${d.y}`, rev, modo: 'faixa', ax: x + 8, ay: (e.y + he + d.y) / 2, ponta: [[x, e.y + he], [x, d.y]] };
     }
     const x1 = e.x + L.cw, y1 = e.y + he / 2, y2 = d.y + (rev ? ha : hb) / 2, bo = Math.min(48, L.gap[e.c] / 2);   // longe: arco pelo vão da direita
-    return { d: `M${x1} ${y1}C${x1 + bo * 1.4} ${y1} ${x1 + bo * 1.4} ${y2} ${x1} ${y2}`, rev, modo: 'vao', ax: x1 + L.gap[e.c] / 2, ay: (y1 + y2) / 2 };
+    return { d: `M${x1} ${y1}C${x1 + bo * 1.4} ${y1} ${x1 + bo * 1.4} ${y2} ${x1} ${y2}`, rev, modo: 'vao', ax: x1 + L.gap[e.c] / 2, ay: (y1 + y2) / 2, ponta: [[x1, y1], [x1, y2]] };
   }
 
   /* ajusta o desenho à largura da moldura: reduz a escala até o piso legível; abaixo dele, a moldura rola para os lados e diz isso (a página nunca rola) */
@@ -135,10 +139,20 @@ const Arq = (() => {
       const nome = cortar(gr.nome, x2 - x1 - 24, FL); molduras.push({ id: gr.id, x1, y1, x2, y2, nome }); fixos.push({ x: x1 + 12, y: y1 + 2, w: Math.ceil(medir(nome, FL)) + 2, h: 17 });
     });
     /* rótulos: no vão, ao lado do ponto da curva; se bater em outro rótulo ou caixa, desliza (cima/baixo no vão; para a direita na faixa) */
-    const rotulos = [], colocados = [], caixasL = [...caixas.values(), ...fixos]; let W = L.W;
-    for (const l of n.ligs) {
+    const pontas = []; geo.forEach(g => g.ponta.forEach(([px, py]) => pontas.push({ x: px - 8, y: py - 8, w: 16, h: 16 })));   // a ponta da seta (e o começo da linha) é obstáculo para qualquer rótulo
+    const rotulos = [], colocados = [], caixasL = [...caixas.values(), ...fixos, ...pontas]; let W = L.W;
+    for (const l of [...n.ligs].sort((x, y) => (geo.get(x.k).cand?.length ?? 99) - (geo.get(y.k).cand?.length ?? 99))) {   // as ligações curtas escolhem primeiro o único vão que têm
       if (!l.rotulo) continue; const gm = geo.get(l.k), t = cortar(l.rotulo, ROTMAX, FL), w = Math.ceil(medir(t, FL)) + 12, hh = 17;
       let r = null;
+      const livre = c => c.y >= 2 && c.y + c.h <= L.H - 2 && !colocados.some(q => bate(c, q, 3)) && !caixasL.some(q => bate(c, q, 3));
+      if (gm.cand) {   // 1º: na própria linha, no vão do meio do trecho (depois os vizinhos), deslocando só um pouco dentro do vão
+        const mid = (gm.cand.length - 1) / 2;
+        for (const c of [...gm.cand].sort((a, b) => Math.abs(gm.cand.indexOf(a) - mid) - Math.abs(gm.cand.indexOf(b) - mid) || gm.cand.indexOf(a) - gm.cand.indexOf(b))) {
+          const folga = Math.max(0, (L.gap[c.g] - w) / 2 - 12);
+          for (const dx of [0, -folga, folga]) { if (r) break; const q = { x: c.x + dx - w / 2, y: c.y - hh / 2, w, h: hh }; if (livre(q)) r = q; }
+          if (r) break;
+        }
+      }
       for (let k = 0; k < 60 && !r; k++) {
         const off = k === 0 ? 0 : (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 19;
         const c = gm.modo === 'vao' ? { x: gm.ax - w / 2, y: gm.ay - hh / 2 + off, w, h: hh } : { x: gm.ax + (off ? Math.abs(off) / 19 * (w + 6) : 0), y: gm.ay - hh / 2, w, h: hh };
@@ -303,8 +317,8 @@ const Arq = (() => {
   /* ---- O sistema hoje ---- */
   function numeros(r) {
     const l = lista(r.numeros, 8); if (!l.length) return null;
-    const g = el('div', 'aq-nums'), q = Math.min(l.length, 8); g.style.setProperty('--kw', String(q <= 6 ? q : Math.ceil(q / 2))); g.style.setProperty('--kn', String(q <= 3 ? q : q === 4 ? 2 : 3));
-    l.forEach(n => { n = obj(n); const c = el('div', 'aq-num'); c.append(el('div', 'aq-nv-g', txt(n.valor, 20)), el('div', 'aq-nn', txt(n.nome, 80)), el('div', 'muted small', txt(n.sub, 200))); if (n.nivel === 'critico' || n.nivel === 'atencao') c.classList.add(n.nivel); g.append(c); }); return g;
+    const g = el('div', 'aq-nums'), q = Math.min(l.length, 8); g.style.setProperty('--kw', String(q <= 6 ? q : Math.ceil(q / 2))); g.style.setProperty('--kn', String(q <= 2 ? q : 2));
+    l.forEach(n => { n = obj(n); const c = el('div', 'aq-num'); c.append(el('div', 'aq-nv-g', txt(n.valor, 20)), el('div', 'aq-nn', singular(txt(n.nome, 80))), el('div', 'muted small', singular(txt(n.sub, 200)))); if (n.nivel === 'critico' || n.nivel === 'atencao') c.classList.add(n.nivel); g.append(c); }); return g;
   }
   function bloco(b, i, repo) {
     b = obj(b); const f = document.createDocumentFragment(), o = obj(b.origem), cm = o.commit ? el('div', 'aq-bl', 'commit ' + txt(o.commit, 40)) : null;
@@ -427,21 +441,19 @@ const Arq = (() => {
     ver(); return w;
   }
   function decisao(p, card) {
-    const r = registro(p, card), d = obj(p.decisao), s = el('section', 'aq-dec ' + r.k), top = el('div', 'aq-dec-t'), h = el('h2', '', 'A decisão desta proposta'); h.id = 'aq-dec-h'; s.setAttribute('aria-labelledby', 'aq-dec-h');
-    top.append(h); s.append(top);
-    if (d.problema) s.append(el('p', 'aq-dp', txt(d.problema, 600)));
-    const rec = OPC.find(o => o[0] === d.recomendada), f = []; if (rec) f.push('Recomendo: ' + rec[1]); if (d.custo) f.push('Custo: ' + txt(d.custo, 200)); if (f.length) s.append(el('p', 'muted small', f.join(' · ')));
-    if (r.k === 'sem') { const m = el('div', 'aq-sr', ''); m.setAttribute('role', 'status'); m.append(el('b', '', 'Sem registro do dono. '), `Esta proposta consta como ${p.situacao === 'aplicada' ? 'aplicada' : 'decidida'}${r.opcao ? ' (' + ((OPC.find(o => o[0] === r.opcao) || [0, r.opcao])[1]) + ')' : ''}, mas não existe resposta sua gravada que a confirme.`); s.append(m); return s; }
+    const r = registro(p, card), d = obj(p.decisao), wrap = el('div', 'aq-decw'), s = el('section', 'aq-dec ' + r.k), top = el('div', 'aq-dec-t'), h = el('h2', '', 'A decisão desta proposta'); h.id = 'aq-dec-h'; s.setAttribute('aria-labelledby', 'aq-dec-h');
+    const rec = OPC.find(o => o[0] === d.recomendada), f = []; if (rec) f.push('Recomendo: ' + rec[1]); if (d.custo) f.push('Custo: ' + txt(d.custo, 200));
+    if (d.problema || f.length) { const i = el('div', 'aq-card aq-dinfo'); if (d.problema) i.append(el('p', 'aq-dp', txt(d.problema, 600))); if (f.length) i.append(el('p', 'muted small', f.join(' · '))); wrap.append(i); }
+    wrap.append(s); top.append(h); s.append(top);
+    if (r.k === 'sem') { const m = el('div', 'aq-sr', ''); m.setAttribute('role', 'status'); m.append(el('b', '', 'Sem registro do dono. '), `Esta proposta consta como ${p.situacao === 'aplicada' ? 'aplicada' : 'decidida'}${r.opcao ? ' (' + ((OPC.find(o => o[0] === r.opcao) || [0, r.opcao])[1]) + ')' : ''}, mas não existe resposta sua gravada que a confirme.`); s.append(m); return wrap; }
     const resp = r.resp, escolhida = r.k === 'ok' ? r.opcao : r.k === 'respondeu' ? r.opcao : '';
     const ops = el('div', 'aq-ops'), ativo = r.k === 'aberta';
     let sel = null; if (ativo && lista(p.achados, 20).length > 1) { sel = el('select'); sel.id = 'aq-ach'; sel.append(new Option('Qual achado? (opcional)', '')); lista(p.achados, 20).forEach(a => sel.append(new Option(`${Math.floor(Number(obj(a).n) || 0) || '?'} · ${txt(obj(a).ponto, 80)}`, String(Math.floor(Number(obj(a).n) || 0))))); }
     OPC.forEach(([k, rot, cons]) => {
       const b = btn('aq-op', '', () => { const n = k === 'aprofundar' && sel?.value ? `: achado ${sel.value}` : ''; C.responder(r.card, rot + n); });
-      b.dataset.f = 'op-' + k; b.append(rot, el('small', '', (r.card?.o || []).find(o => o.r === rot)?.c || cons));
+      const exp = (r.card?.o || []).find(o => o.r === rot)?.c || cons; b.dataset.f = 'op-' + k; b.title = exp; b.append(rot, el('small', '', exp));
       if (!ativo) { b.disabled = true; b.setAttribute('aria-pressed', k === escolhida); } ops.append(b);
     });
-    if (sel) { const w = el('div', 'aq-sel'); const lb = el('label', '', 'Para pedir aprofundamento, diga o achado'); lb.htmlFor = 'aq-ach'; w.append(lb, sel); s.append(w); }
-    s.append(ops);
     const m = el('div', 'aq-cf'); m.id = 'aq-conf'; m.tabIndex = -1; m.setAttribute('role', 'status');
     if (r.k === 'ok') m.textContent = `Decidida: ${(OPC.find(o => o[0] === r.opcao) || [0, ''])[1]}. Você respondeu: ${txt(resp.texto, 200)}${resp.em ? ' · ' + dataBr(resp.em) : ''}.`;
     else if (r.k === 'respondeu') m.textContent = `Você respondeu: ${txt(resp.texto, 200)}. ${resp.pend ? 'Enviando em instantes; dá para desfazer pelo aviso.' : 'O Fauré ainda vai registrar a decisão.'}`;
@@ -449,7 +461,9 @@ const Arq = (() => {
     else if (r.k === 'semcartao') m.textContent = 'A decisão ainda não chegou à Mesa. Quando chegar, as opções ficam ativas.';
     else if (r.k === 'espera') m.textContent = 'Esta decisão não espera você agora.';
     else m.textContent = 'Em análise: ainda não espera uma decisão.';
-    s.append(m); return s;
+    top.append(m);
+    if (sel) { const w = el('div', 'aq-sel'); const lb = el('label', '', 'Achado'); lb.htmlFor = 'aq-ach'; w.append(lb, sel); top.append(w); }
+    s.append(ops); return wrap;
   }
   function detalhe(ds, p) {
     const w = el('div', 'aq-det'), o = obj(p.origem), sit = SITT[p.situacao] ? p.situacao : 'em_analise', card = p.pedido ? C.card(C.proj(), p.pedido) : null;
