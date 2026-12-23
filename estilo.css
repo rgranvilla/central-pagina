@@ -168,7 +168,7 @@ body.cv-aberta header{grid-template-columns:minmax(0,1fr) auto 200px}
 body.cv-aberta .brand canvas{width:200px;height:140px}
 }
 
-.cv-dest{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}.cv-dest::-webkit-scrollbar{display:none}.cv-d{flex:none;min-height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--muted);font-size:13px}.cv-d[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--fg);font-weight:600}.cv-bs .btn{flex:1}
+.cv-dest{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0}.cv-d{flex:none;min-height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--muted);font-size:13px}.cv-d[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--fg);font-weight:600}.cv-bs .btn{flex:1}
 
 .cartao.curto .row{padding:9px 16px;min-height:38px}.cartao.curto .row b{font-weight:500;font-size:14px}.mais-hoje{justify-self:start;min-height:36px;margin-top:4px}
 
