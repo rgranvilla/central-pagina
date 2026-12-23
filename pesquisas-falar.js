@@ -122,8 +122,8 @@ const PF = (() => {
   /* ---------- a coluna ---------- */
   const rascunho = k => S[k] ??= { aba: 'aprofundar', texto: '', sobre: '', erro: '' };
   const recolhida = () => document.body.classList.contains('pq3-recolhida');
-  function cabe() {   // as larguras são as do CSS: menu 292 (ou 68), lista 320 (280 abaixo de 1440), coluna 320 (300 abaixo de 1440), conversa 536
-    const e = C.espaco(), larga = innerWidth >= 1440; return innerWidth - (e.conv ? 536 : 0) - (e.menu ? 68 : 292) - (larga ? 320 : 280) - (larga ? 320 : 300) >= MINIMO.leitor;
+  function cabe() {   // as larguras são as do CSS: menu 292 (ou 68), lista 320 (280 abaixo de 1440), coluna 320 (300 abaixo de 1440), margem da conversa 536 (392 abaixo de 1700)
+    const e = C.espaco(), larga = innerWidth >= 1440; return innerWidth - e.conv - (e.menu ? 68 : 292) - (larga ? 320 : 280) - (larga ? 320 : 300) >= MINIMO.leitor;
   }
   function reposicionar() {
     const a = $('pq-falar'); if (!a || !C || !a._ok) return; const rec = !cabe();

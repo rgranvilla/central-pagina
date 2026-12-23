@@ -50,7 +50,7 @@ textarea{resize:vertical}
 .et{grid-column:1/-1;padding:0 14px 12px;display:grid;gap:6px;font-size:14px}.et>span{display:flex;justify-content:space-between;gap:12px}.et .n{white-space:nowrap}.so{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)}
 .lt{border-top:1px solid var(--line);padding:4px 16px 14px;font-size:14px}.lt summary{min-height:44px;align-content:center;cursor:pointer;color:var(--muted);font-weight:500}.ln{display:grid;grid-template-columns:minmax(90px,180px) minmax(0,1fr);gap:12px;align-items:center;min-height:28px;color:var(--muted)}.ln>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ln>div{position:relative;height:14px;background:var(--sunk);border-radius:3px;overflow:hidden}.ln i{position:absolute;top:0;bottom:0;background:var(--c);border-radius:3px}.eixo>div{background:none;height:auto;display:flex;justify-content:space-between;font:12px var(--mono)}
 #voz{min-height:24px;font-size:13px;padding:0}#voz[aria-pressed=true]{text-decoration:none}
-.conversa{position:fixed;z-index:5;right:24px;bottom:24px;width:min(560px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px #0007;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.conversa{position:fixed;z-index:5;right:24px;bottom:24px;width:min(400px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px #0007;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
 .conversa.aberta{height:min(560px,calc(100vh - 48px))}.conversa:not(.aberta){width:auto;min-width:200px}
 .cv-topo{display:flex;align-items:center;gap:8px;padding:0 12px 0 0;border-bottom:1px solid var(--line)}.conversa:not(.aberta) .cv-topo{border-bottom:0}
 .cv-tit{flex:1;display:flex;align-items:center;gap:10px;border:0;background:none;min-height:48px;padding:0 16px;text-align:left;color:inherit}.cv-tit b{font-weight:600}.cv-tit em{font-style:normal;font-size:12px;font-weight:600;background:var(--accent);color:var(--accent-fg);border-radius:10px;padding:1px 8px}.cv-seta{margin-left:auto;color:var(--muted);font-size:13px}
@@ -175,12 +175,12 @@ header>#projs{grid-column:2;grid-row:1;justify-self:end;max-width:460px;min-widt
 .cv-fb{border:1px solid var(--line);background:none;border-radius:8px;padding:0 10px;min-height:32px;font-size:12px;color:inherit}.cv-fb:hover{border-color:var(--accent)}
 .cv-quem{font-size:12px;font-weight:600;white-space:nowrap}
 @media(min-width:1280px){
-.conversa{right:16px;bottom:16px;width:min(504px,calc(100vw - 32px));border-radius:16px;box-shadow:0 18px 48px #0007}.conversa.aberta{top:16px;height:auto}.conversa:not(.aberta){width:auto;min-width:200px}
+.conversa{right:16px;bottom:16px;width:min(360px,calc(100vw - 32px));border-radius:16px;box-shadow:0 18px 48px #0007}.conversa.aberta{top:16px;height:auto}.conversa:not(.aberta){width:auto;min-width:200px}
 .cv-cab{display:block}
 }
 /* Mesa, M3 (desliza): com a conversa aberta, o painel sai de cena, fica a aba de 44 px e a Mesa ganha a margem da conversa */
 .aba-painel,.p-fechar{display:none}
-@media(min-width:1280px){body.cv-aberta main{max-width:none;margin:0 0 0 var(--mnw);padding-right:536px}}
+@media(min-width:1280px){body.cv-aberta main{max-width:none;margin:0 0 0 var(--mnw);padding-right:392px}}
 /* o painel só recolhe para a aba quando não couber: menu de 292 + três colunas de 300 + a conversa pedem 1700 px */
 @media(min-width:1280px) and (max-width:1699px){
 body.cv-aberta:not(.mn-red) main{margin-left:0;grid-template-columns:44px minmax(0,1fr)}
@@ -446,7 +446,7 @@ body.arq-desk .painel{position:sticky;top:0;width:auto;height:100vh;height:100dv
 
 /* Arquitetura, correção dos desvios de 23/12: a conversa flutuante não cobre o fim da área; a decisão fica presa embaixo; a prova com o caminho inteiro */
 body:has(.conversa:not(.aberta)) .aq-wrap{padding-bottom:104px}
-@media(min-width:1280px){body.cv-aberta .aq-wrap{padding-right:536px}body:has(.conversa:not(.aberta)) .aq-wrap{padding-bottom:104px}}
+@media(min-width:1280px){body.cv-aberta .aq-wrap{padding-right:392px}body:has(.conversa:not(.aberta)) .aq-wrap{padding-bottom:104px}}
 .aq-t td.cam,.aq-t td.cam .aq-mono{overflow-wrap:break-word;word-break:normal;min-width:150px}
 .aq-t .aq-nv{white-space:nowrap}
 .aq-decw{display:contents}.aq-dinfo{display:grid;gap:4px}.aq-dinfo p{margin:0}
@@ -473,7 +473,7 @@ body.arq-desk .conversa:not(.aberta) .cv-tit em{position:absolute;top:3px;right:
 .aq-gr4 .aq-pre{justify-self:start}
 @media(max-width:560px){.aq-nv-g{font-size:24px}}
 @media(min-width:861px){body:has(.conversa:not(.aberta)) .aq-wrap{padding-right:80px}}
-@media(min-width:1280px){body.cv-aberta .aq-wrap{padding-right:536px}}
+@media(min-width:1280px){body.cv-aberta .aq-wrap{padding-right:392px}}
 @media(min-width:1280px){.painel .tile.use small.warn{color:var(--warn)}}
 .tile.use small.warn{color:var(--warn)}
 
@@ -492,5 +492,6 @@ body.arq-desk .conversa:not(.aberta) .cv-tit em{position:absolute;top:3px;right:
 /* Conversa aberta: a fileira de sessões só cabe com nome a partir de ~560 px; abaixo disso, só a bolinha com a inicial, e o nome aparece no hover e no foco */
 @container (max-width:556px){body.cv-aberta .equipe button.eq{width:44px;min-height:44px;padding:0;border-radius:50%;justify-content:center;justify-self:start;position:relative}body.cv-aberta .equipe .eq-t{display:none}body.cv-aberta .equipe .eq-i{width:34px;height:34px;font-size:14px}body.cv-aberta .equipe .eq .eq-d{left:auto;right:1px;top:1px}
 body.cv-aberta .equipe button.eq:is(:hover,:focus-visible)::after{content:attr(data-nome);position:absolute;z-index:7;top:calc(100% + 6px);left:0;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);font:600 13px var(--body);white-space:nowrap;box-shadow:0 6px 18px #0006;pointer-events:none}}
-@media(min-width:1280px){body.cv-aberta.pesq-desk .vpesq{padding-right:536px}}
 .sd-tt.sd-ln{padding:12px;min-height:44px;align-items:center}
+/* conversa 40% mais larga só em tela larga (decisão do dono) */
+@media(min-width:1700px){.conversa{width:min(504px,calc(100vw - 32px))}body.cv-aberta main{padding-right:536px}body.cv-aberta .aq-wrap{padding-right:536px}body.cv-aberta.pesq-desk .vpesq{padding-right:536px}}

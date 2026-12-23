@@ -56,13 +56,14 @@ body:not(.cv-aberta) .pq3-comp{padding-bottom:72px}   /* o botão da Conversa ge
 .pq2-r.fila .pq2-m{--c:var(--muted)}
 .pq2-r .pq2-m{flex-wrap:wrap;row-gap:4px}   /* com a marca "resposta nova" o estado não se parte em duas linhas: a marca desce */
 
-/* com a Conversa geral aberta o leitor (que é um <main>) herdava a margem e o respiro de 536 px da Mesa; a margem da conversa já está no .vpesq */
+/* com a Conversa geral aberta o leitor (que é um <main>) herdava a margem do menu e o respiro da conversa; a margem da conversa fica no .vpesq (392 px; 536 a partir de 1700) */
 body.cv-aberta.pesq-desk main.pq2-leitor{margin:0;padding-right:40px;max-width:980px}
+body.cv-aberta.pesq-desk .vpesq{padding-right:392px}
 body.pesq-desk.pq3-recolhida .pq2-leitor{padding-top:76px}
 
 /* sem espaço para a coluna (a Conversa geral aberta): vira um botão na borda da leitura; ao abrir, a coluna fica por cima */
 body.pesq-desk.pq3-recolhida .pq3{contain:none;position:absolute;top:0;right:0;bottom:auto;border-left:0;background:none;z-index:4}
-body.pesq-desk.pq3-recolhida.cv-aberta .pq3{right:536px}
+body.pesq-desk.pq3-recolhida.cv-aberta .pq3{right:392px}
 body.pesq-desk.pq3-recolhida .pq3-abrir{margin:16px 20px;box-shadow:0 6px 18px #0004;border-color:var(--ind);font-weight:600}
 body.pesq-desk.pq3-recolhida .pq3:not(.aberta) .pq3-painel{display:none}
 body.pesq-desk.pq3-recolhida .pq3.aberta{bottom:0;width:340px;border-left:1px solid var(--line);background:var(--panel);box-shadow:-18px 0 48px #0006}
@@ -70,4 +71,5 @@ body.pesq-desk.pq3-recolhida .pq3.aberta .pq3-painel{height:100%}
 body.pesq-desk.pq3-recolhida .pq3-abrir[hidden]{display:none}
 }
 @media(min-width:1280px) and (prefers-color-scheme:dark){.pq2-pedir{background:var(--ind-soft)}}
+@media(min-width:1700px){body.cv-aberta.pesq-desk .vpesq{padding-right:536px}body.pesq-desk.pq3-recolhida.cv-aberta .pq3{right:536px}}
 @media(prefers-reduced-motion:no-preference){.pq2-ap li{transition:background .3s}}
