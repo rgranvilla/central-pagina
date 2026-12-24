@@ -251,7 +251,7 @@ const Arq = (() => {
   /* ajusta o desenho à largura da moldura: reduz a escala até o piso legível; abaixo dele, a moldura rola para os lados e diz isso (a página nunca rola) */
   function ajustar(moldura, svg) {
     const nw = Number(svg.dataset.w), nh = Number(svg.dataset.h), dica = el('p', 'aq-rolar muted small', '\u2194 Role para os lados para ver o resto do desenho.'); dica.hidden = true;
-    const f = () => { const disp = moldura.clientWidth; if (!disp) return; const k0 = disp / nw, k = Math.min(1, k0 < PISO && k0 >= PISO * FOLGA ? k0 : Math.max(PISO, k0)); /* falta até 4% para caber no piso: encolhe um pouco mais em vez de criar rolagem por poucos px */ svg.setAttribute('width', String(Math.round(nw * k))); svg.setAttribute('height', String(Math.round(nh * k))); const rola = Math.round(nw * k) > disp + 1; moldura.classList.toggle('rola', rola); dica.hidden = !rola; };
+    const f = () => { const disp = moldura.clientWidth; if (!disp) return; const k0 = disp / nw, k = Math.min(1, k0 < PISO && k0 >= PISO * FOLGA ? k0 : Math.max(PISO, k0)); /* falta até 4% para caber no piso: encolhe um pouco mais em vez de criar rolagem por poucos px */ svg.setAttribute('width', String(Math.round(nw * k))); svg.setAttribute('height', String(Math.round(nh * k))); if (svg._cab) { svg._cab.setAttribute('width', String(Math.round(nw * k))); svg._cab.setAttribute('height', String(Math.round(Number(svg._cab.dataset.h) * k))); } const rola = Math.round(nw * k) > disp + 1; moldura.classList.toggle('rola', rola); dica.hidden = !rola; };
     if (typeof ResizeObserver === 'function') new ResizeObserver(f).observe(moldura); requestAnimationFrame(f);
     return dica;
   }
@@ -400,7 +400,10 @@ const Arq = (() => {
       m.ls.forEach((l, k) => t.append(sv('tspan', { x: rx + 32, y: y0 + k * LHQ }, '', l)));
       gg.append(sv('rect', { x: rx, y: m.ly, width: m.lw, height: m.lh, rx: 4 }, 'aq-lb'), t, sv('circle', { cx: rx + 16, cy: y0 - 4, r: 9 }, 'aq-ach aq-sqc'), sv('text', { x: rx + 16, y: y0 - 0.5, 'text-anchor': 'middle' }, 'aq-acht aq-sqk', String(i + 1))); svg.append(gg);
     });
-    return svg;
+    /* cópia só dos participantes, para ficar presa no topo da área quando o desenho é mais alto que ela; mora na mesma moldura, então acompanha a rolagem para os lados */
+    const ch = M + L.bh + 10, cab = sv('svg', { width: L.W, height: ch, viewBox: `0 0 ${L.W} ${ch}`, 'aria-hidden': 'true', focusable: 'false', 'data-h': ch }, 'aq-sqh'); cab.append(sv('rect', { x: 0, y: 0, width: L.W, height: ch }, 'aq-sqf'));
+    n.ps.forEach((p, i) => { const b = L.bx[i], gg = sv('g', {}, 'aq-sqpc'), t = sv('text', { 'text-anchor': 'middle' }, 'aq-nt'), y0 = M + (L.bh - (b.ls.length - 1) * 17) / 2 + 4.5; b.ls.forEach((l, k) => t.append(sv('tspan', { x: L.xs[i], y: y0 + k * 17 }, '', l))); gg.append(sv('rect', { x: L.xs[i] - b.w / 2, y: M, width: b.w, height: L.bh, rx: 10 }, 'aq-nb'), t); cab.append(gg); });
+    svg._cab = cab; return svg;
   }
   function textoSeq(n, chave) {
     const d = el('details', 'aq-tx'), b = el('div', 'aq-txb'), u = el('ol'); d.append(el('summary', '', 'Ler como texto'), b); d.open = abertos.has(chave); d.ontoggle = () => { if (d.open) abertos.add(chave); else abertos.delete(chave); };
@@ -416,8 +419,8 @@ const Arq = (() => {
       if (n.ign) { const a = el('p', 'aq-avd muted small', `${n.ign} ${n.ign === 1 ? 'mensagem incompleta ou com participante desconhecido não foi desenhada' : 'mensagens incompletas ou com participante desconhecido não foram desenhadas'}.`); a.setAttribute('role', 'status'); cx.append(a); }
       return cx;
     }
-    const L = leiauteSeq(n), w = el('div', 'aq-dg'), sg = desenharSeq(n, L, rotulo); w.tabIndex = 0; w.setAttribute('role', 'group'); w.setAttribute('aria-label', rotulo + ' (role para os lados se for largo)'); w.append(sg);
-    cx.append(w, ajustar(w, sg));
+    const L = leiauteSeq(n), w = el('div', 'aq-dg aq-dgq'), sg = desenharSeq(n, L, rotulo), gw = el('div', 'aq-sqw'); w.tabIndex = 0; w.setAttribute('role', 'group'); w.setAttribute('aria-label', rotulo + ' (role para os lados se for largo)'); gw.append(sg, sg._cab); w.append(gw);
+    cx.append(ajustar(w, sg), w);   // o aviso de rolagem vem ANTES do desenho: num desenho alto o aviso embaixo ficava fora da tela
     if (n.ign) { const a = el('p', 'aq-avd muted small', `${n.ign} ${n.ign === 1 ? 'mensagem incompleta ou com participante desconhecido não foi desenhada' : 'mensagens incompletas ou com participante desconhecido não foram desenhadas'}. As desenhadas estão em "Ler como texto".`); a.setAttribute('role', 'status'); cx.append(a); }
     cx.append(textoSeq(n, chave)); return cx;
   }
@@ -451,6 +454,8 @@ const Arq = (() => {
   const docs = () => { const o = {}; (C.dados()?.[C.proj()] || []).forEach(([id, c, v]) => { o[id] = { c, v }; }); return o; };
   const valido = d => { const c = d?.c; return !!(c && typeof c === 'object' && !Array.isArray(c) && Number.isInteger(c.formato)); };
   const novoDemais = d => valido(d) && d.c.formato > FORMATO;
+  /* nome da aba de uma sequência: o campo opcional `rotulo` do documento (com acento, até 60 caracteres); sem ele, o fluxo do id, com o hífen virando espaço */
+  const nomeSeq = (ds, repo, k) => { const d = ds[`mapa-${repo}-${k}`], r = valido(d) ? txt(d.c.rotulo, 60).trim() : ''; return 'Sequência: ' + (r || k.slice(10).replace(/-/g, ' ')); };
   const MAPAS = [['topologia', 'Topologia'], ['dependencias', 'Dependências'], ['pastas', 'Pastas'], ['dados', 'Dados'], ['contexto', 'Contexto'], ['sequencia', 'Sequência']];
   const reposDe = ds => {
     const s = new Set(); Object.entries(ds).forEach(([id, d]) => { const m = /^(?:retrato|apresentacao)-([a-z0-9_]+)$/.exec(id) || /^mapa-([a-z0-9_]+?)-(?:topologia|dependencias|pastas|dados|contexto|sequencia)/.exec(id); if (m) s.add(m[1]); if (id.startsWith('prop-') && valido(d) && txt(d.c.repo, 30)) s.add(txt(d.c.repo, 30)); });
@@ -573,7 +578,7 @@ const Arq = (() => {
     return f;
   }
   function mapas(ds, repo) {
-    const f = document.createDocumentFragment(), seqs = Object.keys(ds).filter(i => i.startsWith(`mapa-${repo}-sequencia-`)).map(i => [i.slice(`mapa-${repo}-`.length), 'Sequência: ' + i.slice(`mapa-${repo}-sequencia-`.length).replace(/-/g, ' ')]);
+    const f = document.createDocumentFragment(), seqs = Object.keys(ds).filter(i => i.startsWith(`mapa-${repo}-sequencia-`)).map(i => [i.slice(`mapa-${repo}-`.length), nomeSeq(ds, repo, i.slice(`mapa-${repo}-`.length))]);
     f.append(secao('Mapas do sistema', 'Os mapas do sistema inteiro. Os mapas de uma mudança ficam dentro de cada proposta.'));
     const g = el('div', 'aq-mg');
     [...MAPAS.filter(m => m[0] !== 'sequencia' || !seqs.length), ...seqs].forEach(([t, n]) => {
@@ -708,15 +713,15 @@ const Arq = (() => {
     }
     if (!aberto) { if (!md.hidden) { md.hidden = true; document.body.classList.remove('sd-aberta'); C.fundo().forEach(e => { if (e) e.inert = false; }); const o = mdOrigem; mdOrigem = null; if (o) raiz?.querySelector(`[data-f="${CSS.escape(o)}"]`)?.focus({ preventScroll: true }); } return; }
     const novo = md.hidden; if (novo) { mdOrigem = foco || null; md.hidden = false; document.body.classList.add('sd-aberta'); C.fundo().forEach(e => { if (e) e.inert = true; }); }
-    const nome = (MAPAS.find(m => m[0] === S.mapa) || [0, S.mapa.startsWith('sequencia-') ? 'Sequência: ' + S.mapa.slice(10).replace(/-/g, ' ') : S.mapa])[1];
+    const nome = (MAPAS.find(m => m[0] === S.mapa) || [0, S.mapa.startsWith('sequencia-') ? nomeSeq(ds, repo, S.mapa) : S.mapa])[1];
     const d = ds[`mapa-${repo}-${S.mapa}`], feito = valido(d) && d.c.tipo === 'mapa', box = el('div', 'cfg-md aq-md'), hd = el('div', 'cfg-mh'), tt = el('div', 'aq-mt');
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'aq-mt');
     const h = el('h2', '', feito && !novoDemais(d) ? txt(d.c.titulo, 120) || nome : nome); h.id = 'aq-mt'; const o = feito ? obj(d.c.origem) : {};
     tt.append(h, el('div', 'muted small', `${nomeRepo(repo)}${o.commit ? ' · commit ' + txt(o.commit, 40) : ''}${o.data ? ' · ' + dataBr(o.data) : ''}`));
     const fe = btn('btn', 'Fechar', () => fechar()); fe.id = 'aq-mf'; hd.append(tt, fe); box.append(hd);
     const tg = el('div', 'aq-tg aq-mtg'); tg.setAttribute('role', 'group'); tg.setAttribute('aria-label', 'Qual mapa');
-    const seqs = Object.keys(ds).filter(i => i.startsWith(`mapa-${repo}-sequencia-`)).map(i => [i.slice(`mapa-${repo}-`.length), 'Sequência: ' + i.slice(`mapa-${repo}-sequencia-`.length).replace(/-/g, ' ')]);
-    [...MAPAS.filter(m => m[0] !== 'sequencia' || !seqs.length), ...seqs].forEach(([k, t]) => { const b = btn('aq-vb', t, () => { S.mapa = k; C.mudou(); }); b.dataset.f = 'mm-' + k; b.setAttribute('aria-pressed', S.mapa === k); tg.append(b); }); box.append(tg);
+    const seqs = Object.keys(ds).filter(i => i.startsWith(`mapa-${repo}-sequencia-`)).map(i => [i.slice(`mapa-${repo}-`.length), nomeSeq(ds, repo, i.slice(`mapa-${repo}-`.length))]);
+    [...MAPAS.filter(m => m[0] !== 'sequencia' || !seqs.length), ...seqs].forEach(([k, t]) => { const b = btn('aq-vb', t, () => { S.mapa = k; C.mudou(); }); b.dataset.f = 'mm-' + k; b.setAttribute('aria-pressed', S.mapa === k); tg.append(b); }); box.append(tg); requestAnimationFrame(() => { const a = tg.querySelector('[aria-pressed=true]'); if (a && tg.scrollWidth > tg.clientWidth) tg.scrollLeft = a.offsetLeft - (tg.clientWidth - a.offsetWidth) / 2; });   // no celular as abas correm numa fileira só: a ativa vem para o meio
     const mb = el('div', 'cfg-mb aq-mb');
     if (!feito) { const v = el('div', 'aq-vz'); v.append(el('p', '', 'Ainda não feito.'), el('p', 'muted small', 'Peça e o Fauré faz na próxima análise.'), pedirBtn('Pedir este mapa', `Fazer o mapa ${nome.toLowerCase()} do ${nomeRepo(repo)}`, `arquitetura:mapa-${repo}-${S.mapa}`, 'btn go')); mb.append(v); }
     else if (novoDemais(d)) mb.append(avisoNovo());
