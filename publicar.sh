@@ -4,6 +4,7 @@
 set -e
 cd "$(dirname "$0")"
 for f in dados arquitetura pesquisas-falar previsao app cerebro; do node --check $f.js; done; node --check --input-type=module < voz/motor.js
+node --test testes/*.test.mjs   # o leiaute dos mapas sobre documentos reais: sem sobreposição (só o node, sem pacote)
 v=$(cat dados.js arquitetura.js pesquisas-falar.js previsao.js app.js cerebro.js estilo.css pesquisas-falar.css previsao.css voz/motor.js | shasum | cut -c1-10)
 perl -pi -e "s/\\b(dados\\.js|arquitetura\\.js|pesquisas-falar\\.js|previsao\\.js|app\\.js|cerebro\\.js|estilo\\.css|pesquisas-falar\\.css|previsao\\.css)(\\?v=\\w+)?\"/\$1?v=$v\"/g" index.html
 git add -A
