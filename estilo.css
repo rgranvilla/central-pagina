@@ -517,3 +517,4 @@ body.cv-aberta .equipe button.eq:is(:hover,:focus-visible)::after{content:attr(d
 @media(max-width:560px){.aq-mtg{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}.aq-mtg .aq-vb{flex:none;white-space:nowrap}}
 
 .p-arq{display:none}body.cel[data-vista=painel] .p-arq:not([hidden]){display:flex;order:0;justify-content:space-between;padding:0 16px;background:var(--panel);border:1px solid var(--line);color:var(--fg)}
+body.cel[data-vista=painel] .p-arq:not([hidden]){gap:10px}.p-arq .p-arq-t{display:flex;align-items:center;gap:10px;margin-right:auto}.p-arq .p-arq-t .mn-i{flex:none;color:var(--muted)}.p-arq .aba-seta{display:block;flex:none;width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 6px 0 0;color:var(--muted)}
