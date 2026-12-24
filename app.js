@@ -890,6 +890,7 @@ const Voz = (() => {
 const Fonte = { lidoEm: 0, falhas: 0, proxima: 0, limite: null, inicio: 0, tentando: false };   // leitura do GitHub; limite: {volta} quando o GitHub mandou parar
 const ESPERAS = [5000, 20000, 60000], ESPERA_FIM = 120000, LIMITE_SEM_HORA = 600000, SEM_SERVIDOR = 120000, LIGAR_ATE = 8000;
 let faixaAberta = null;
+new ResizeObserver(() => document.documentElement.style.setProperty('--fx', $('faixa').hidden ? '0px' : $('faixa').offsetHeight + 'px')).observe($('faixa'));   // a altura da faixa de estado: as colunas presas (menu, lista, coluna) começam abaixo dela
 let estadoTexto = '', estadoFalha = false, okAte = 0, quedaDesde = 0, ligandoDesde = 0, lendoVisivel = false, semVista = false, filaVista = new Set();
 const hh = ms => { const d = new Date(ms), m = d.getMinutes(); return d.getHours() + 'h' + (m ? String(m).padStart(2, '0') : ''); };   // hora local do navegador
 const faltam = ms => { const s = Math.max(1, Math.ceil(ms / 1000)); return s < 60 ? `${s} s` : `${Math.ceil(s / 60)} min`; };
