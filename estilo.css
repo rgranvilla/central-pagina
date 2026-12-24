@@ -318,9 +318,9 @@ body.pesq-desk{display:flex;flex-direction:column;min-height:100vh;min-height:10
 body.pesq-desk .vpesq{display:grid;grid-template-columns:var(--mnw) minmax(280px,320px) minmax(0,1fr);flex:1;min-height:0;align-items:stretch}
 .vpesq[hidden]{display:none}
 /* o menu lateral ocupa a primeira coluna: o mesmo menu da Mesa, colado na borda e na altura da janela */
-.pq-menu{position:relative;min-height:0;min-width:0}
-body.pesq-desk .painel{position:absolute;inset:0;width:auto}
-.pq2-lista{display:flex;flex-direction:column;gap:18px;padding:22px 16px;border-right:1px solid var(--line);background:var(--panel);min-width:0}
+.pq-menu{position:sticky;top:var(--fx,0px);align-self:start;height:calc(100vh - var(--fx,0px));height:calc(100dvh - var(--fx,0px));min-height:0;min-width:0}   /* preso na altura da janela (abaixo da faixa de estado, se houver): o pé do menu nunca sai da vista, por mais longa que seja a página */
+.pq-menu .painel{position:absolute;inset:0;width:auto;height:auto}
+.pq2-lista{display:flex;flex-direction:column;gap:18px;padding:22px 16px;border-right:1px solid var(--line);background:var(--panel);min-width:0;position:sticky;top:var(--fx,0px);align-self:start;height:calc(100vh - var(--fx,0px));height:calc(100dvh - var(--fx,0px));overflow-y:auto;overscroll-behavior:contain}   /* presa na janela como o menu; se as pesquisas não couberem, rola por dentro */
 .pq2-top{display:flex;align-items:center;gap:10px}.pq2-top h1{font:600 18px/1.2 var(--display)}.pq2-top h1:focus,.pq2-top h1:focus-visible{outline:0}
 .pq2-av{width:34px;height:34px;border-radius:50%;background:var(--ind);color:var(--accent-fg);display:grid;place-items:center;font-weight:700;flex:none}
 .pq2-gs{display:grid;gap:18px}.pq2-g{display:grid;gap:4px}.pq2-n{font-size:12px;color:var(--muted);padding:0 8px}.pq2-u{margin:0;padding:0;list-style:none;display:grid;gap:4px}
@@ -371,7 +371,6 @@ body.arq-desk .varq{display:block;flex:1;min-width:0}
 .aq-corpo{max-width:1180px;margin:0 auto;display:grid;gap:22px;min-width:0}.aq-corpo>*{min-width:0}
 @media(min-width:1280px){
 body.arq-desk .varq{display:grid;grid-template-columns:var(--mnw) minmax(0,1fr);align-items:stretch}
-body.arq-desk .painel{position:sticky;top:0;width:auto;height:100vh;height:100dvh;inset:auto}
 .aq-volta{display:none}.aq-wrap{padding:28px 40px 56px}
 }
 .aq-top{display:flex;gap:12px 20px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}.aq-top h1{margin:0 0 4px}.aq-top h1:focus,.aq-top h1:focus-visible{outline:0}
