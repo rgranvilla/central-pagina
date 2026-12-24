@@ -521,8 +521,8 @@ $('ask').onsubmit = async e => {
 
 /* ---------- conversa: Ricardo e as sessões num chat; as sessões leem pela escuta com --nome ---------- */
 const SESSOES = ['ravel', 'satie', 'debussy', 'poulenc', 'faure'], DOC = /(?<![\w-])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{11}|\d{14})(?![\w-])/;
-const CV_ABERTA = 'central.conversa.aberta', CV_VISTA = 'central.conversa.vista.';
-let cvDestino = 'todos', rolar = true, cvAberta = localStorage.getItem(CV_ABERTA) === '1', limparEm = 0, anexosPend = [], subindo = false;
+const CV_ABERTA = 'central.conversa.aberta', CV_VISTA = 'central.conversa.vista.', CV_ENTRE = 'central.conversa.entre';
+let cvDestino = 'todos', rolar = true, cvAberta = localStorage.getItem(CV_ABERTA) === '1', limparEm = 0, cvEntre = localStorage.getItem(CV_ENTRE) === '1', anexosPend = [], subindo = false;
 const ANEXO_MAX = 10 * 1024 * 1024, urls = new Map();
 const tamanho = n => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;
 const nomeDeArquivo = n => (n || 'arquivo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_').slice(-80);
@@ -573,6 +573,9 @@ function falas(j) {
     ...Dados.saida().filter(i => i.projeto === j && i.evento.tipo === 'conversa' && !chegou.has(i.id)).map(i => ({ id: i.id, ...i.evento, de: 'ricardo', ord: Dados.ordem(i.id, i.evento), pend: !i.foi, falhou: !i.foi && i.falhou, recusado: !!i.recusado, motivo: i.motivo, tecnico: i.tecnico }))]
     .filter(m => depoisDe(m, ate)).sort((a, b) => a.ord < b.ord ? -1 : 1);
 }
+/* a conversa é do dono: o que ele disse, o que é para ele e o que é para todos. Fala de sessão para sessão só aparece com a faixa "Mostrar" ligada (vale por aparelho).
+   Fala sem destinatário não se classifica: fica à vista. Só a tela muda; nada do que é enviado ou guardado no servidor. */
+const meuAssunto = m => m.de === 'ricardo' || m.para === 'ricardo' || m.para === 'todos' || !m.para;
 /* faixa da fila de falas: no alto da conversa aberta; recolhida, o botão do canto diz quem está falando. O download das vozes vem para cá. */
 function salvarVozProg() { const z = $('voz-prog'), c = $('conversa'); if (z && c.contains(z)) $('voz-bloco').append(z); }
 function pintarFala() {
@@ -605,7 +608,7 @@ function lugarVozProg() {
 }
 function conversa() {
   salvarVozProg(); const c = $('conversa'), j = projDaConversa(); c.hidden = !j; if (!j) return;
-  const v = falas(j).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
+  const todas = falas(j), ocultas = todas.filter(m => !meuAssunto(m)).length, v = (cvEntre ? todas : todas.filter(meuAssunto)).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
   if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).ord);
   const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && depoisDe(m, vista)).length;
   c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); PF.recolher(); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
@@ -623,7 +626,7 @@ function conversa() {
   }
   if (!cvAberta) { c.replaceChildren(topo); pintarFala(); return; }
   /* nada mudou para quem olha (mesmas mensagens e situações, mesmo minuto): não reconstrói, e a rolagem de quem lê as antigas nem é tocada */
-  const S0 = Dados.servidor, assinatura = JSON.stringify([j, naoLidas, Math.floor(Date.now() / 60000), S0.ativo(), S0.pausado?.(), anexosPend.length, subindo, limparEm > 0, (c._novas || []).length, v.map(m => [m.id, m.pend, m.falhou, m.recusado, m.copiado, !!m.conflito])]);
+  const S0 = Dados.servidor, assinatura = JSON.stringify([j, naoLidas, Math.floor(Date.now() / 60000), S0.ativo(), S0.pausado?.(), cvEntre, ocultas, anexosPend.length, subindo, limparEm > 0, (c._novas || []).length, v.map(m => [m.id, m.pend, m.falhou, m.recusado, m.copiado, !!m.conflito])]);
   const velha = c.querySelector('.cv-lista');
   if (velha && !rolar && c._assinatura === assinatura) return;
   c._assinatura = assinatura;
@@ -637,11 +640,16 @@ function conversa() {
   const seguir = rolar || (ult && c._ultima && ult.id > c._ultima && (noFim || ult.de === 'ricardo'));
   c._novas = seguir ? [] : [...(c._novas || []), ...chegou];
   c._vistas = new Set(v.map(m => m.id));
+  if (ocultas) {
+    const fx = el('div', 'cv-faixa'), tg = btn('lk', cvEntre ? 'Esconder' : 'Mostrar', () => { cvEntre = !cvEntre; localStorage.setItem(CV_ENTRE, cvEntre ? '1' : '0'); rolar = true; conversa(); $('cv-entre')?.focus({ preventScroll: true }); });
+    tg.id = 'cv-entre'; tg.setAttribute('aria-label', cvEntre ? 'Esconder a conversa entre as sessões' : `Mostrar ${ocultas > 1 ? 'as ' + ocultas + ' falas' : 'a fala'} entre as sessões`);
+    fx.append(el('span', '', cvEntre ? 'Mostrando a conversa entre as sessões' : `${ocultas} ${ocultas > 1 ? 'falas entre as sessões escondidas' : 'fala entre as sessões escondida'}`), tg); lista.append(fx);
+  }
   if (!v.length) lista.append(el('p', 'empty', 'Nenhuma mensagem ainda.'));
   v.forEach(m => {
     /* com o servidor ligado, a mensagem recusada ou esperando na fila ganha borda e uma linha de situação (texto na cor normal) */
     const rec = !!m.recusado, fila = !rec && m.pend && m.falhou, S = Dados.servidor;
-    const eu = m.de === 'ricardo', x = el('div', 'cv-m' + (eu ? ' eu' : '') + (rec ? ' rec' : fila ? ' fila' : m.pend ? ' pend' : '')), h = el('div', 'cv-h');
+    const eu = m.de === 'ricardo', x = el('div', 'cv-m' + (eu ? ' eu' : '') + (meuAssunto(m) ? '' : ' cv-entre-ses') + (rec ? ' rec' : fila ? ' fila' : m.pend ? ' pend' : '')), h = el('div', 'cv-h');
     const alvo = m.para === 'todos' ? 'todos' : m.para === 'ricardo' ? 'você' : quem(m.para);
     h.append(el('b', '', eu ? 'Você' : quem(m.de)), el('span', '', `${eu || m.para !== 'ricardo' ? 'para ' + alvo + ' · ' : ''}${m.pend && !fila && !rec ? (m.falhou ? 'não foi, tentando de novo' : 'enviando') : ha(min(m.em))}`));
     x.style.setProperty('--c', eu ? 'var(--accent)' : `var(--f${SESSOES.indexOf(m.de) % 5 + 1 || 3})`); if (rec || fila) x.style.setProperty('--c', rec ? 'var(--bad)' : 'var(--warn)');
@@ -812,7 +820,7 @@ const Voz = (() => {
       const k = 'central.ouvida-conversa.' + j.id, c = D.conversa?.[j.id] || [], ultima = localStorage.getItem(k);
       if (c.length) {
         const ords = c.map(([id, m]) => Dados.ordem(id, m));
-        if (ultima !== null) c.filter(([id, m]) => depoisDe({ id, ord: Dados.ordem(id, m) }, ultima) && m.de !== 'ricardo').forEach(([id, m]) => { v.push([j.id, id + '.m4a', m.texto, m.de, !!m.de && !!m.texto?.trim() && Date.now() - (m.srvEm ? Date.parse(m.srvEm) : parseInt(id)) <= HORA]); });   // a lista rola até a mensagem nova só se a pessoa está no fim (ver conversa())
+        if (ultima !== null) c.filter(([id, m]) => depoisDe({ id, ord: Dados.ordem(id, m) }, ultima) && m.de !== 'ricardo' && (cvEntre || meuAssunto(m))).forEach(([id, m]) => { v.push([j.id, id + '.m4a', m.texto, m.de, !!m.de && !!m.texto?.trim() && Date.now() - (m.srvEm ? Date.parse(m.srvEm) : parseInt(id)) <= HORA]); });   // a lista rola até a mensagem nova só se a pessoa está no fim (ver conversa())
         localStorage.setItem(k, ords.reduce((x, y) => x > y ? x : y));   // a maior hora do servidor já vista, não o último id
       }
     }
@@ -890,6 +898,7 @@ const Voz = (() => {
 const Fonte = { lidoEm: 0, falhas: 0, proxima: 0, limite: null, inicio: 0, tentando: false };   // leitura do GitHub; limite: {volta} quando o GitHub mandou parar
 const ESPERAS = [5000, 20000, 60000], ESPERA_FIM = 120000, LIMITE_SEM_HORA = 600000, SEM_SERVIDOR = 120000, LIGAR_ATE = 8000;
 let faixaAberta = null;
+new ResizeObserver(() => document.documentElement.style.setProperty('--fx', $('faixa').hidden ? '0px' : $('faixa').offsetHeight + 'px')).observe($('faixa'));   // a altura da faixa de estado: as colunas presas (menu, lista, coluna) começam abaixo dela
 let estadoTexto = '', estadoFalha = false, okAte = 0, quedaDesde = 0, ligandoDesde = 0, lendoVisivel = false, semVista = false, filaVista = new Set();
 const hh = ms => { const d = new Date(ms), m = d.getMinutes(); return d.getHours() + 'h' + (m ? String(m).padStart(2, '0') : ''); };   // hora local do navegador
 const faltam = ms => { const s = Math.max(1, Math.ceil(ms / 1000)); return s < 60 ? `${s} s` : `${Math.ceil(s / 60)} min`; };
