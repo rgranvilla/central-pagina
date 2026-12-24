@@ -475,7 +475,7 @@ PF.conectar({
   escolheu: () => pqEscolheu,
   dados: () => D, projs: () => J, cur: () => cur, nomeProj: nome, doc: { test: t => DOC.test(t) }, dizer, fundo: () => FUNDO(),
   por: (j, ev) => Dados.por(j, ev), saida: () => Dados.saida(), descartar: id => Dados.descartar(id), tirar: id => Dados.tirar(id),
-  redesenhar: () => { montar(); draw(); }, abrir: k => { pqAberta = k; }, curto: quandoCurto, ha, soUma: () => { if (cvAberta && !assim.matches) { cvAberta = false; localStorage.setItem(CV_ABERTA, '0'); conversa(); } }, espaco: () => ({ conv: cvAberta ? (assim.matches ? 536 : 392) : 0, menu: mnR() })   // a margem que a Conversa geral tira da tela: 536 px a partir de 1700, 392 abaixo,
+  redesenhar: () => { montar(); draw(); }, abrir: k => { pqAberta = k; }, curto: quandoCurto, ha, soUma: () => { if (cvAberta) { cvAberta = false; localStorage.setItem(CV_ABERTA, '0'); conversa(); } }, espaco: () => ({ conv: cvAberta ? (assim.matches ? 536 : 392) : 0, menu: mnR() })   // a margem que a Conversa geral tira da tela: 536 px a partir de 1700, 392 abaixo,
 });
 if (deskV === 'arq') Arq.abrirPeloEndereco(location.hash);
 $('aq-volta').onclick = () => irDesk('mesa');
@@ -612,7 +612,7 @@ function conversa() {
   const todas = falas(j), ocultas = todas.filter(m => !meuAssunto(m)).length, v = (cvEntre ? todas : todas.filter(meuAssunto)).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
   if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).ord);
   const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && depoisDe(m, vista)).length;
-  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); if (cvAberta && !assim.matches) PF.fecharColuna(); PF.recolher(); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
+  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); PF.recolher(); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
   const topo = el('div', 'cv-topo'), t = btn('cv-tit', '', () => { cvAberta = !cvAberta; localStorage.setItem(CV_ABERTA, cvAberta ? '1' : '0'); rolar = true; conversa(); $('cv-tit').focus(); });
   t.id = 'cv-tit'; t.setAttribute('aria-expanded', cvAberta); t.append(el('b', '', 'Conversa'));
   if (naoLidas) { const e = el('em', '', naoLidas); e.setAttribute('aria-label', `${naoLidas} nova${naoLidas > 1 ? 's' : ''}`); t.append(e); }
