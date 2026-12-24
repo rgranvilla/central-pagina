@@ -126,32 +126,37 @@ const PF = (() => {
   function cabe() {   // as larguras são as do CSS: menu 292 (ou 68), lista 320 (280 abaixo de 1440), coluna 320 (300 abaixo de 1440), margem da conversa 536 (392 abaixo de 1700)
     const e = C.espaco(), larga = innerWidth >= 1440; return innerWidth - e.conv - (e.menu ? 68 : 292) - (larga ? 320 : 280) - (larga ? 320 : 300) >= (e.conv ? LEITOR_MIN : MINIMO.leitor);   // com a conversa aberta a leitura pede 480 px; sem ela, 400
   }
+  const COL_ABERTA = 340;   // largura da coluna recolhida quando o dono a abre: ela entra na grade, ao lado da leitura, nunca por cima
   function reposicionar() {
-    const a = $('pq-falar'); if (!a || !C || !a._ok) return; const e = C.espaco(), lista = innerWidth >= 1440 ? 320 : 280;
-    const semLista = e.conv > 0 && innerWidth - e.conv - (e.menu ? 68 : 292) - lista < LEITOR_MIN; if (!semLista) listaVez = false;
+    const a = $('pq-falar'); if (!a || !C || !a._ok) return; const e = C.espaco(), lista = innerWidth >= 1440 ? 320 : 280, livre = innerWidth - e.conv - (e.menu ? 68 : 292), min = e.conv ? LEITOR_MIN : MINIMO.leitor;
+    const recBase = (e.conv > 0 && livre - lista < LEITOR_MIN) || !cabe();
+    if (recBase && aberta && livre - COL_ABERTA < min) aberta = false;   // nem sem a lista a leitura fica com o mínimo: uma lateral por vez (a coluna fecha; ao abri-la é a conversa que se recolhe)
+    const colw = recBase && aberta ? COL_ABERTA : 0, semLista = (e.conv > 0 || colw > 0) && livre - lista - colw < min;   // primeiro some a lista, atrás de "Voltar à lista"
+    if (!semLista) listaVez = false;
     document.body.classList.toggle('pq-lista-oculta', semLista); document.body.classList.toggle('pq-lista-vez', semLista && (listaVez || !C.escolheu()));   // sem pesquisa escolhida a lista aparece e a leitura espera
-    const rec = semLista || !cabe();
-    document.body.classList.toggle('pq3-recolhida', rec); if (!rec) aberta = false;
+    const rec = recBase; if (!rec) aberta = false;
+    document.body.classList.toggle('pq3-recolhida', rec); document.body.classList.toggle('pq3-aberta', rec && aberta);
     a.classList.toggle('aberta', rec && aberta); $('pq3-abrir').hidden = !rec || aberta; $('pq3-fechar').hidden = !rec;
     $('pq3-abrir').setAttribute('aria-expanded', String(rec && aberta));
   }
   let listaVez = false;
+  function abrirColuna() { aberta = true; { const e = C.espaco(); if (innerWidth - e.conv - (e.menu ? 68 : 292) - COL_ABERTA < (e.conv ? LEITOR_MIN : MINIMO.leitor)) C.soUma(); } reposicionar(); $('pq3-texto')?.focus(); }   // abaixo de 1700 px uma lateral por vez: abrir a coluna recolhe a conversa geral
   function vezDaLista(sim, foco) {
     const oculta = document.body.classList.contains('pq-lista-oculta'); listaVez = sim; reposicionar();
     if (foco && oculta) (sim ? document.querySelector('#pq-grupos .pq2-r[aria-current=true]') || $('pq-pedir') : $('pq-h'))?.focus({ preventScroll: true });
   }
   function montarSkeleton() {
     const a = $('pq-falar'); if (a._ok) return; a._ok = true;
-    const ab = btn('btn pq3-abrir', 'Falar com o Poulenc', () => { aberta = true; reposicionar(); $('pq3-texto')?.focus(); }); ab.id = 'pq3-abrir'; ab.hidden = true; ab.setAttribute('aria-controls', 'pq3-painel'); ab.setAttribute('aria-expanded', 'false');
+    const ab = btn('btn pq3-abrir', 'Falar com o Poulenc', () => abrirColuna()); ab.id = 'pq3-abrir'; ab.hidden = true; ab.setAttribute('aria-controls', 'pq3-painel'); ab.setAttribute('aria-expanded', 'false');
     const pn = el('div', 'pq3-painel'); pn.id = 'pq3-painel';
     const cab = el('div', 'pq3-cab'), av = el('span', 'pq2-av', 'P'), tt = el('div'), h = el('h2', 'pq3-tit', 'Com o Poulenc'); h.id = 'pq3-tit'; av.setAttribute('aria-hidden', 'true');
     tt.append(h, el('div', 'muted small', 'só sobre esta pesquisa'));
-    const fe = btn('lk pq3-fechar', 'Fechar', () => { aberta = false; reposicionar(); $('pq3-abrir').focus(); }); fe.id = 'pq3-fechar'; fe.hidden = true;
+    const fe = btn('lk pq3-fechar', 'Fechar', () => { aberta = false; reposicionar(); ($('pq-leitor').querySelector('.pq-falar-ab') || $('pq3-abrir')).focus(); }); fe.id = 'pq3-fechar'; fe.hidden = true;
     cab.append(av, tt, fe);
     const his = el('div', 'pq3-his'); his.id = 'pq3-his'; his.setAttribute('role', 'log'); his.setAttribute('aria-label', 'Pedidos e respostas desta pesquisa'); his.tabIndex = 0;
     const comp = el('div', 'pq3-comp'); comp.id = 'pq3-comp';
     pn.append(cab, his, comp); a.replaceChildren(ab, pn);
-    a.onkeydown = e => { if (e.key === 'Escape' && recolhida() && aberta) { e.preventDefault(); aberta = false; reposicionar(); $('pq3-abrir').focus(); } };
+    a.onkeydown = e => { if (e.key === 'Escape' && recolhida() && aberta) { e.preventDefault(); aberta = false; reposicionar(); ($('pq-leitor').querySelector('.pq-falar-ab') || $('pq3-abrir')).focus(); } };
   }
   function historico(p) {
     const his = $('pq3-his'), itens = pedidosDe(p), ap = lista(p.apontamentos);
@@ -268,5 +273,5 @@ const PF = (() => {
   }
 
   const conectar = c => { C = c; ligarJanela(); };
-  return { conectar, listaVez: vezDaLista, pintar, balao, naFila, migrar, novas, visto, leitorFila, rotuloFila, recolher: reposicionar, abrirNovo };
+  return { conectar, listaVez: vezDaLista, pintar, balao, naFila, migrar, novas, visto, leitorFila, rotuloFila, recolher: reposicionar, abrirNovo, abrirColuna };
 })();

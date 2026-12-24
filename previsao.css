@@ -1,0 +1,3 @@
+/* Previsão no cartão: o atrasado reusa o chip .stuck (alerta) que o cartão já tem. */
+.row .pv{grid-column:1/-1;font-size:13px;color:var(--muted);line-height:1.4}
+.row .pv.stuck{margin-left:0;justify-self:start;max-width:100%;white-space:normal}
