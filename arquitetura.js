@@ -16,7 +16,9 @@ const Arq = (() => {
   const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
   const sv = (t, a, c, x) => { const n = document.createElementNS(NS, t); for (const k in a) n.setAttribute(k, a[k]); if (c) n.setAttribute('class', c); if (x != null) n.textContent = x; return n; };
   const dataBr = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
-  const nomeRepo = r => r ? r[0].toUpperCase() + r.slice(1) : '';
+  const ROTULO_REPO = { pagina: 'Página' };   // nome com acento; o resto é o nome com a inicial maiúscula
+  const ORDEM_REPOS = ['station', 'core', 'cliente', 'servidor', 'pagina'];   // authflow: station, core; central: cliente, servidor, pagina; o resto, em ordem alfabética depois
+  const nomeRepo = r => r ? ROTULO_REPO[r] || r[0].toUpperCase() + r.slice(1) : '';
   const ramo = r => !r || r === 'main' || r === 'master' ? 'ramo principal' : 'ramo ' + r;
   const mono = (t, c = '') => el('span', 'aq-mono ' + c, t);
   const plural = (v, um, varios) => { const n = Number(v); return Number.isFinite(n) && String(v).trim() !== '' ? `${txt(n.toLocaleString('pt-BR'), 20)} ${n === 1 ? um : varios}` : `${txt(v, 60)} ${varios}`; };
@@ -373,7 +375,7 @@ const Arq = (() => {
   const MAPAS = [['topologia', 'Topologia'], ['dependencias', 'Dependências'], ['pastas', 'Pastas'], ['dados', 'Dados'], ['contexto', 'Contexto'], ['sequencia', 'Sequência']];
   const reposDe = ds => {
     const s = new Set(); Object.entries(ds).forEach(([id, d]) => { const m = /^(?:retrato|apresentacao)-([a-z0-9_]+)$/.exec(id) || /^mapa-([a-z0-9_]+?)-(?:topologia|dependencias|pastas|dados|contexto|sequencia)/.exec(id); if (m) s.add(m[1]); if (id.startsWith('prop-') && valido(d) && txt(d.c.repo, 30)) s.add(txt(d.c.repo, 30)); });
-    return [...s].sort((a, b) => { const o = ['station', 'core']; return (o.indexOf(a) < 0 ? 9 : o.indexOf(a)) - (o.indexOf(b) < 0 ? 9 : o.indexOf(b)) || (a < b ? -1 : 1); });
+    return [...s].sort((a, b) => { const o = ORDEM_REPOS; return (o.indexOf(a) < 0 ? 99 : o.indexOf(a)) - (o.indexOf(b) < 0 ? 99 : o.indexOf(b)) || (a < b ? -1 : 1); });
   };
   const propostas = ds => Object.entries(ds).filter(([id, d]) => id.startsWith('prop-') && valido(d) && d.c.tipo === 'proposta').map(([id, d]) => ({ ...d.c, id: txt(d.c.id, 60) || id.slice(5), doc: id, v: d.v }));
   const SIT = ['em_analise', 'esperando', 'decidida', 'aplicada'], SITT = { em_analise: 'Em análise', esperando: 'Esperando você', decidida: 'Decidida', aplicada: 'Aplicada' };
