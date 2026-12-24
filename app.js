@@ -100,7 +100,7 @@ function item(p) {
   if (p.de) tg.append(el('span', 'pj de', quem(p.de)));
   if (p.s === 'run' && p.m >= DIA) tg.append(el('span', 'stuck', 'Parado ' + ha(p.m)));
   if (compacto() && p.s === 'queue') { const pos = fila(V().filter(x => x.s === 'queue')).findIndex(x => x.k === p.k) + 1; if (pos) tg.prepend(el('span', 'pos', pos + 'º na fila')); }
-  const curto = compacto() && p.s === 'done' && !ab; w.classList.toggle('curto', curto); b.append(t, el('span', 'n', ha(p.m))); if (compacto() && !curto) b.append(tg); if (!curto) b.append(el('span', 'u', p.q || p.l[0]?.[1] || '')); w.append(b);
+  const curto = compacto() && p.s === 'done' && !ab; w.classList.toggle('curto', curto); b.append(t, el('span', 'n', ha(p.m))); if (compacto() && !curto) b.append(tg); if (!curto) b.append(Previsao.linha(p) || '', el('span', 'u', p.q || p.l[0]?.[1] || '')); w.append(b);
   if (compacto() && p.s === 'queue' && !ab && fila(V().filter(x => x.s === 'queue'))[0]?.k !== p.k) w.append(btn('lk fp', 'Fazer primeiro', () => agir(p, { tipo: 'primeiro' }, 'Agora é o primeiro da fila.')));
   if (!ab) return w;
   const d = el('div', 'open');
