@@ -1257,6 +1257,9 @@ $('sair-sim').onclick = async () => {
 /* a cada segundo: refaz a contagem da faixa e tenta ler quando a hora da próxima tentativa chega.
    Com a voz ligada lê a cada 4 s, inclusive em outra aba; sem ela, a cada 20 s com a aba à vista. */
 let volta = 0, tique = 0;
+/* O que vem daqui para baixo só começa quando a página terminou de carregar os scripts: o voz.js vem depois do app.js e este código consulta a Voz
+   (Voz.novas, Voz.ligada). Com conexão lenta e servidor rápido, a resposta chegaria antes do voz.js e a leitura falharia com "Voz is not defined". */
+function arrancar() {
 setInterval(() => {
   tique++;
   if (Fonte.falhas) ler();   // a leitura sozinha espera a hora da próxima tentativa (5 s, 20 s, 1 min, depois 2 min)
@@ -1267,3 +1270,5 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { Dados.enviar(true); Dados.gravarVista(true); } else ler(); });
 addEventListener('online', () => ler(true));
 iniciar();
+}
+addEventListener('DOMContentLoaded', arrancar);

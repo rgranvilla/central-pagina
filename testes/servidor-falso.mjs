@@ -12,12 +12,14 @@ export function servidorFalso({ pagina = 2 } = {}) {
   const cfg = { chave: 'k' };
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'); pedidos.push({ m: req.method, p: u.pathname + u.search, h: req.headers });
-    const json = (s, o) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, Last-Event-ID, Accept', 'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS' };   // para a página de um roteiro de navegador, noutra porta
+    if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }
+    const json = (s, o) => { res.writeHead(s, { 'Content-Type': 'application/json', ...CORS }); res.end(JSON.stringify(o)); };
     if (req.headers.authorization !== `Bearer ${cfg.chave}`) return json(401, { erro: 'chave' });
     if (u.pathname === '/v1/eventos') {
       if (comportamento.gone) return json(410, { erro: 'ponto_perdido' });
       const desde = Number(req.headers['last-event-id'] ?? -1); eventos.fluxos.push({ desde });
-      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', ...CORS });
       for (const e of eventos.lista.filter(e => e.id > desde)) res.write(`id: ${e.id}\ndata: ${JSON.stringify({ caminho: e.caminho })}\n\n`);
       if (comportamento.fechaDepoisDeEnviar) res.end(); else req.on('close', () => res.end());
       return;
