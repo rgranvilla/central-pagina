@@ -8,7 +8,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://central.devtrails.com.br; media-src blob: data:; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <title>Central</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&family=JetBrains+Mono:wght@400&display=swap">
-<link rel="stylesheet" href="estilo.css?v=be8507a7c2">
+<link rel="stylesheet" href="estilo.css?v=2c89acd2ee">
+<link rel="stylesheet" href="pesquisas-falar.css?v=2c89acd2ee">
 </head>
 <body>
 <div id="faixa" class="faixa" role="status" hidden></div>
@@ -64,11 +65,26 @@
   <div id="pq-menu" class="pq-menu"></div>
   <aside class="pq2-lista" aria-label="Pesquisas">
     <div class="pq2-top"><span class="pq2-av" aria-hidden="true">P</span><div><h1 id="pq-tit" tabindex="-1">Pesquisas</h1><div class="muted small">do Poulenc, separadas dos pedidos</div></div></div>
+    <button type="button" class="btn pq2-pedir" id="pq-pedir" aria-haspopup="dialog">+ Pedir uma pesquisa</button>
     <div role="group" aria-label="Filtrar" class="pq2-fs"><button type="button" class="pq2-f" data-f="todas" aria-pressed="true">Todas</button><button type="button" class="pq2-f" data-f="decidir" aria-pressed="false">Para decidir</button><button type="button" class="pq2-f" data-f="andando" aria-pressed="false">Em andamento</button></div>
     <div id="pq-grupos" class="pq2-gs"></div>
     <p id="pq-estado" class="muted small pq2-est"></p>
   </aside>
   <main class="pq2-leitor" id="pq-leitor" aria-label="Leitura da pesquisa"></main>
+  <aside class="pq3" id="pq-falar" aria-labelledby="pq3-tit"></aside>
+</div>
+<div id="pq-novo" class="cfg-fundo" hidden>
+  <div class="cfg-md pqn-md" role="dialog" aria-modal="true" aria-labelledby="pqn-t">
+    <span class="cfg-al" aria-hidden="true"></span>
+    <div class="cfg-mh"><h2 id="pqn-t">Pedir uma pesquisa ao Poulenc</h2></div>
+    <form id="pqn-form" class="cfg-mb pqn-f" novalidate>
+      <p class="muted small" id="pqn-proj" hidden></p>
+      <div class="pqn-g"><label for="pqn-texto">O que você quer saber <span class="muted small">(obrigatório)</span></label><textarea id="pqn-texto" rows="4" maxlength="4000" aria-required="true"></textarea><p class="pq3-err" id="pqn-texto-err" role="alert" hidden></p></div>
+      <div class="pqn-g"><label for="pqn-limites">Limites e o que você já sabe <span class="muted small">(opcional)</span></label><input id="pqn-limites" maxlength="600" autocomplete="off"><p class="pq3-err" id="pqn-limites-err" role="alert" hidden></p></div>
+      <div class="pqn-g"><label for="pqn-tema">Tema <span class="muted small">(opcional)</span></label><input id="pqn-tema" maxlength="80" list="pqn-temas" autocomplete="off"><datalist id="pqn-temas"></datalist><p class="pq3-err" id="pqn-tema-err" role="alert" hidden></p></div>
+      <div class="pqn-ac"><button type="button" class="btn" id="pqn-cancelar">Cancelar</button><button class="btn go" id="pqn-enviar">Pedir ao Poulenc</button></div>
+    </form>
+  </div>
 </div>
 <div id="v-arq" class="varq" hidden>
   <div id="aq-menu" class="pq-menu"></div>
@@ -114,9 +130,10 @@
   </div>
 </div>
 <div class="toast" id="toast" hidden><span id="msg" role="status"></span><button id="undo">Desfazer</button></div>
-<script src="dados.js?v=be8507a7c2"></script>
-<script src="arquitetura.js?v=be8507a7c2"></script>
-<script src="app.js?v=be8507a7c2"></script>
-<script src="cerebro.js?v=be8507a7c2"></script>
+<script src="dados.js?v=2c89acd2ee"></script>
+<script src="arquitetura.js?v=2c89acd2ee"></script>
+<script src="pesquisas-falar.js?v=2c89acd2ee"></script>
+<script src="app.js?v=2c89acd2ee"></script>
+<script src="cerebro.js?v=2c89acd2ee"></script>
 </body>
 </html>
