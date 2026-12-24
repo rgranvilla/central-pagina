@@ -1132,6 +1132,7 @@ function barra() {
   /* a proposta da Arquitetura esperando decisão não está na Mesa: no celular o selo âmbar vai na aba Painel e no item Arquitetura de dentro dele (a mesma contagem PA do menu do computador) */
   const q = PA.filter(p => cur === 'all' || p.j === cur).length, ver = q > 1 ? `${q} esperam você` : `${q} espera você`;
   [['b-painel-n', 'b-painel', 'Painel'], ['p-arq-n', 'p-arq', 'Arquitetura']].forEach(([i, bt, nm]) => { const s = $(i); s.textContent = q || ''; s.hidden = !q; $(bt).setAttribute('aria-label', q ? `${nm}, ${ver}` : nm); });
+  { const i = $('p-arq-i'); if (!i.firstChild) i.replaceWith(Object.assign(ICO.arq(), { id: 'p-arq-i' })); }   // o mesmo ícone da Arquitetura no menu da tela larga
   $('p-arq').hidden = !(vista === 'painel' && deskV !== 'arq');
 }
 ['mesa', 'pesq', 'painel'].forEach(v => { $('b-' + v).onclick = () => irVista(v); });
