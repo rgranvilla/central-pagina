@@ -515,3 +515,5 @@ body.cv-aberta .equipe button.eq:is(:hover,:focus-visible)::after{content:attr(d
 .aq-sqf{fill:var(--bg)}
 /* celular: as abas dos mapas numa fileira só, com rolagem para os lados */
 @media(max-width:560px){.aq-mtg{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}.aq-mtg .aq-vb{flex:none;white-space:nowrap}}
+
+.p-arq{display:none}body.cel[data-vista=painel] .p-arq:not([hidden]){display:flex;order:0;justify-content:space-between;padding:0 16px;background:var(--panel);border:1px solid var(--line);color:var(--fg)}

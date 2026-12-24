@@ -1129,8 +1129,13 @@ function barra() {
   const b = $('bbar'); b.hidden = !on; if (!on) return;
   [['mesa', 'b-mesa'], ['pesq', 'b-pesq'], ['painel', 'b-painel']].forEach(([v, id]) => { const x = $(id), marca = vista === v && deskV !== 'arq'; x.setAttribute('aria-pressed', marca); x.classList.toggle('on', marca); if (marca) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   const n = V().filter(p => p.s === 'wait').length; $('b-mesa-n').textContent = n || ''; $('b-mesa-n').hidden = !n;
+  /* a proposta da Arquitetura esperando decisão não está na Mesa: no celular o selo âmbar vai na aba Painel e no item Arquitetura de dentro dele (a mesma contagem PA do menu do computador) */
+  const q = PA.filter(p => cur === 'all' || p.j === cur).length, ver = q > 1 ? `${q} esperam você` : `${q} espera você`;
+  [['b-painel-n', 'b-painel', 'Painel'], ['p-arq-n', 'p-arq', 'Arquitetura']].forEach(([i, bt, nm]) => { const s = $(i); s.textContent = q || ''; s.hidden = !q; $(bt).setAttribute('aria-label', q ? `${nm}, ${ver}` : nm); });
+  $('p-arq').hidden = !(vista === 'painel' && deskV !== 'arq');
 }
 ['mesa', 'pesq', 'painel'].forEach(v => { $('b-' + v).onclick = () => irVista(v); });
+$('p-arq').onclick = () => irDesk('arq', () => $('aq-tit')?.focus({ preventScroll: true }));
 let arr = null;   // arrastar o cabeçalho da folha para baixo recolhe a conversa
 document.addEventListener('touchstart', e => { arr = cel.matches && cvAberta && e.target.closest?.('.cv-topo') ? e.touches[0].clientY : null; }, { passive: true });
 document.addEventListener('touchend', e => { if (arr != null && e.changedTouches[0].clientY - arr > 70) $('cv-tit').click(); arr = null; }, { passive: true });
