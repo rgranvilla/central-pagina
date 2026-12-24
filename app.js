@@ -13,7 +13,7 @@ const mnR = () => painelOn && mnRed;
 const compacto = () => painelOn || cel.matches;   // cartões e Equipe do desenho novo: no painel (desktop) e no celular
 const GERAL = 'geral';                // a frente de quem não tem outra
 const COR = i => `var(--f${i % 5 + 1})`;
-let verHoje = false, D = null, J = [], F = [], P = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true, abaF = 'dev', fim = null;   // fim: {k, feito, ficou} do formulário de concluir aberto
+let verHoje = false, D = null, J = [], F = [], P = [], PT = [], PA = [], cur = 'all', fr = null, open = null, envOpen = null, useOpen = false, ultimo = null, timer, refazer = false, verF = false, verT = true, abaF = 'dev', fim = null;   // fim: {k, feito, ficou} do formulário de concluir aberto
 const draft = {};
 
 /* ---------- dos arquivos para a tela ---------- */
@@ -47,11 +47,15 @@ function montar() {
     return [...m.values()].map(p => ({ ...p, f: F.some(f => f.k === p.f) ? p.f : `${j}/${GERAL}`, l: p.l.slice(0, 3), m: min(p.l[0]?.[0] || p.criado) }))
       .filter(p => p.s !== 'off');
   });
+  /* a proposta da Arquitetura que espera decisão (cartão arq-*, esperando) é sugestão, não pedido: fica fora da Mesa e mora na Arquitetura (PA, com selo no menu). PT guarda todos, para a barra de decisão achar o cartão.
+     Decidida, o cartão vira fazendo/fila/concluído e entra na Mesa como trabalho comum. */
+  PT = P; PA = P.filter(arqEsperando); P = P.filter(p => !arqEsperando(p));
   const nova = new Map(P.map(p => [p.k, `${p.s}|${p.l.length}|${p.l[0]?.[0] || ''}|${p.rc || ''}`]));
   if (assinAnt) for (const [k, v] of nova) if (assinAnt.get(k) !== v) mudados.add(k);   // cartão novo ou mudado: acende por 2 s
   assinAnt = nova;
   Voz.novas();
 }
+const arqEsperando = p => p.s === 'wait' && /^arq-/.test(p.id);
 let assinAnt = null; const mudados = new Set();
 const fila = v => v.sort((a, b) => a.prim < b.prim ? 1 : a.prim > b.prim ? -1 : b.m - a.m);
 const doDia = p => p.s !== 'done' || hoje(p.l[0]?.[0] || p.criado);
@@ -459,7 +463,7 @@ Arq.conectar({
   carregar: () => Dados.servidor.carregarPasta('arquitetura').catch(() => {}),
   mudou: () => deskVista(),
   endereco: () => history.replaceState(null, '', Arq.endereco()),
-  card: (j, id) => P.find(x => x.k === `${j}/${id}`),
+  card: (j, id) => PT.find(x => x.k === `${j}/${id}`),
   resps: j => {   // as respostas do dono: as que o servidor já tem e as que ainda estão na caixa de saída
     const chegou = new Set((D.respostas[j] || []).map(([id]) => id));
     return [...(D.respostas[j] || []).filter(([, e]) => e.tipo === 'resposta').map(([id, e]) => ({ id, pedido: e.pedido, texto: e.texto, em: e.em, pend: false })),
@@ -475,7 +479,7 @@ PF.conectar({
   escolheu: () => pqEscolheu,
   dados: () => D, projs: () => J, cur: () => cur, nomeProj: nome, doc: { test: t => DOC.test(t) }, dizer, fundo: () => FUNDO(),
   por: (j, ev) => Dados.por(j, ev), saida: () => Dados.saida(), descartar: id => Dados.descartar(id), tirar: id => Dados.tirar(id),
-  redesenhar: () => { montar(); draw(); }, abrir: k => { pqAberta = k; }, curto: quandoCurto, ha, soUma: () => { if (cvAberta && !assim.matches) { cvAberta = false; localStorage.setItem(CV_ABERTA, '0'); conversa(); } }, espaco: () => ({ conv: cvAberta ? (assim.matches ? 536 : 392) : 0, menu: mnR() })   // a margem que a Conversa geral tira da tela: 536 px a partir de 1700, 392 abaixo,
+  redesenhar: () => { montar(); draw(); }, abrir: k => { pqAberta = k; }, curto: quandoCurto, ha, soUma: () => { if (cvAberta) { cvAberta = false; localStorage.setItem(CV_ABERTA, '0'); conversa(); } }, espaco: () => ({ conv: cvAberta ? (assim.matches ? 536 : 392) : 0, menu: mnR() })   // a margem que a Conversa geral tira da tela: 536 px a partir de 1700, 392 abaixo,
 });
 if (deskV === 'arq') Arq.abrirPeloEndereco(location.hash);
 $('aq-volta').onclick = () => irDesk('mesa');
@@ -612,7 +616,7 @@ function conversa() {
   const todas = falas(j), ocultas = todas.filter(m => !meuAssunto(m)).length, v = (cvEntre ? todas : todas.filter(meuAssunto)).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
   if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).ord);
   const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && depoisDe(m, vista)).length;
-  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); if (cvAberta && !assim.matches) PF.fecharColuna(); PF.recolher(); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
+  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); PF.recolher(); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
   const topo = el('div', 'cv-topo'), t = btn('cv-tit', '', () => { cvAberta = !cvAberta; localStorage.setItem(CV_ABERTA, cvAberta ? '1' : '0'); rolar = true; conversa(); $('cv-tit').focus(); });
   t.id = 'cv-tit'; t.setAttribute('aria-expanded', cvAberta); t.append(el('b', '', 'Conversa'));
   if (naoLidas) { const e = el('em', '', naoLidas); e.setAttribute('aria-label', `${naoLidas} nova${naoLidas > 1 ? 's' : ''}`); t.append(e); }
@@ -1186,7 +1190,7 @@ function pintarMenu() {
     const n = P.filter(p => p.s === 'wait' && soltas(p) && (k === 'all' || p.j === k)).length, b = btn('mi' + (cur === k ? ' on' : ''), '', () => { mnProjAberto = false; escolherProj(k); MN.pb.focus({ preventScroll: true }); });
     if (cur === k) b.setAttribute('aria-current', 'true'); b.append(el('span', 'mn-pt', t), el('span', 'mn-ps', n ? ver(n) : 'nada espera')); return b;
   }));
-  const aq = P.filter(p => p.s === 'wait' && /^arq-/.test(p.id) && (cur === 'all' || p.j === cur)).length;   // propostas da Arquitetura que esperam decisão: o cartão delas já está na Mesa
+  const aq = PA.filter(p => cur === 'all' || p.j === cur).length;   // propostas da Arquitetura que esperam decisão: não estão na Mesa, só aqui e na Arquitetura
   [['mesa', wait], ['pesq', pq], ['arq', aq]].forEach(([id, n]) => {
     const b = $('mn-' + id), nome = id === 'mesa' ? 'Mesa' : id === 'pesq' ? 'Pesquisas' : 'Arquitetura', ativo = deskV === id;
     b.classList.toggle('on', ativo); if (ativo) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
