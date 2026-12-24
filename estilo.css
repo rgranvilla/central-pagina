@@ -504,3 +504,14 @@ body.cv-aberta .equipe button.eq:is(:hover,:focus-visible)::after{content:attr(d
 .aq-ads{grid-template-columns:minmax(0,1fr)}.aq-ads>*{min-width:0}
 .aq-cod{grid-template-columns:minmax(0,1fr)}.aq-cod>*{min-width:0}
 .aq-colh{overflow-wrap:anywhere}
+/* Arquitetura: tabelas dos retratos (cabeçalho e número sem quebra; nome de arquivo só quebra em / . _ ; o resto rola) e a sequência */
+.aq-t th{white-space:nowrap}.aq-t td{overflow-wrap:break-word;word-break:normal}.aq-t td.n,.aq-t th.n,.aq-t td.nw,.aq-t th.nw{white-space:nowrap}
+@media(max-width:860px){.aq-t td{overflow-wrap:anywhere}.aq-t td.n,.aq-t td.nw{white-space:normal}}
+.aq-sql{stroke:var(--field);stroke-width:1;stroke-dasharray:4 5}.aq-e.ret{stroke-dasharray:5 4}
+.aq-lts{fill:var(--fg);font:12px var(--body)}.aq-sqc{fill:var(--accent)}.aq-sqk{fill:var(--accent-fg);font:700 10.5px var(--body)}
+/* sequência: moldura que também rola na vertical, com os participantes presos no topo (cópia sticky, sobre os originais) */
+.aq-dg.aq-dgq{overflow-y:auto;max-height:min(78vh,760px)}
+.aq-sqw{display:grid;width:max-content}.aq-sqw>*{grid-area:1/1}.aq-sqw>.aq-sq{display:block}.aq-sqh{display:block;position:sticky;top:0;z-index:2;align-self:start}
+.aq-sqf{fill:var(--bg)}
+/* celular: as abas dos mapas numa fileira só, com rolagem para os lados */
+@media(max-width:560px){.aq-mtg{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}.aq-mtg .aq-vb{flex:none;white-space:nowrap}}
