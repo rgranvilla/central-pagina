@@ -59,7 +59,7 @@ body:not(.cv-aberta) .pq3-comp{padding-bottom:84px}   /* o ícone da Conversa ge
 /* com a Conversa geral aberta o leitor (que é um <main>) herdava a margem do menu e o respiro da conversa; a margem da conversa fica no .vpesq (392 px; 536 a partir de 1700) */
 body.cv-aberta.pesq-desk main.pq2-leitor{margin:0;padding-right:40px;max-width:720px}   /* com a conversa aberta a leitura usa a largura livre: de 480 a 720 px */
 body.cv-aberta.pesq-desk .vpesq{padding-right:392px}
-body.pesq-desk.pq3-recolhida .pq2-leitor{padding-top:76px}
+body.pesq-desk.pq3-recolhida .pq2-leitor{padding-top:28px}
 
 /* sem espaço para a coluna (a Conversa geral aberta): vira um botão na borda da leitura; ao abrir, a coluna fica por cima */
 body.pesq-desk.pq3-recolhida .pq3{contain:none;position:fixed;top:var(--fx,0px);right:0;bottom:auto;height:auto;align-self:normal;border-left:0;background:none;z-index:4}
@@ -85,7 +85,13 @@ body.pesq-desk.pq-lista-oculta .vpesq{grid-template-columns:var(--mnw) minmax(0,
 body.pesq-desk.pq-lista-oculta .pq2-lista{display:none}
 body.pesq-desk.pq-lista-oculta.pq-lista-vez .pq2-lista{display:flex}
 body.pesq-desk.pq-lista-oculta.pq-lista-vez .pq2-leitor{display:none}
-body.pesq-desk.pq-lista-oculta:not(.pq-lista-vez) .pq-voltar{display:inline-flex;align-items:center;margin-bottom:10px}
+body.pesq-desk.pq-lista-oculta:not(.pq-lista-vez) .pq-voltar{display:inline-flex;align-items:center}
+/* barra fina no topo da leitura (a coluna do Poulenc recolhida): presa, com fundo e linha embaixo; o texto rola por baixo; "Voltar à lista" à esquerda, "Falar com o Poulenc" à direita */
+.pq-barra{display:none}
+body.pesq-desk.pq3-recolhida .pq-barra{display:flex;align-self:stretch;align-items:center;justify-content:flex-end;gap:12px;position:sticky;top:var(--fx,0px);z-index:3;margin:-28px -40px 0;padding:6px 40px;background:var(--bg);border-bottom:1px solid var(--line)}
+body.pesq-desk.pq3-recolhida .pq-barra .pq-voltar{margin-right:auto;min-height:36px}
+body.pesq-desk.pq3-recolhida .pq-falar-ab{min-height:36px;padding:0 14px;border-color:var(--ind);font-weight:600;text-align:center}
+body.pesq-desk.pq3-recolhida .pq3-abrir{display:none}
 }
 @media(min-width:1280px) and (prefers-color-scheme:dark){.pq2-pedir{background:var(--ind-soft)}}
 @media(min-width:1700px){body.cv-aberta.pesq-desk .vpesq{padding-right:536px}body.pesq-desk.pq3-recolhida.cv-aberta .pq3{right:536px}}

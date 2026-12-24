@@ -427,18 +427,19 @@ function pqDecisao(p, card) {
   }
   return s;
 }
-const pqVoltar = () => btn('lk pq-voltar', 'Voltar à lista', () => PF.listaVez(true, true));   // só aparece quando a lista está escondida (Conversa geral aberta e pouco espaço)
+const pqVoltar = () => btn('lk pq-voltar', 'Voltar à lista', () => PF.listaVez(true, true));
+const pqBarra = () => { const b = el('div', 'pq-barra'); b.append(pqVoltar(), btn('btn pq-falar-ab', 'Falar com o Poulenc', () => PF.abrirColuna())); return b; };   // barra fina presa no topo da leitura quando a coluna do Poulenc é só um botão (abaixo de 1700 px com a conversa, ou sem espaço)   // só aparece quando a lista está escondida (Conversa geral aberta e pouco espaço)
 function pqLeitor(p, tema) {
   const c = $('pq-leitor'), card = p && p.pedido ? P.find(x => x.k === `${p.j}/${p.pedido}`) : null, sig = JSON.stringify([p, tema, p && pqResp[p.k], card?.rc, card?.s]);
   if (c._sig === sig) return; c._sig = sig;
   if (!p) { c.replaceChildren(el('p', 'muted', 'Nenhuma pesquisa para ler.')); return; }
-  if (p.fila) { c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(pqVoltar(), ...PF.leitorFila(p, tema)); return; }
+  if (p.fila) { c.setAttribute('aria-labelledby', 'pq-h'); c.replaceChildren(pqBarra(), ...PF.leitorFila(p, tema)); return; }
   if (p.ped) delete pqResp[p.k];   // o cartão voltou a esperar (desfez): a decisão volta inteira
   const ap = p.apontamentos || [], n = ap.length, q = quandoCurto(p.em || p.criada), cab = el('div', 'pq2-cab'), meta = el('div', 'pq2-meta');
   const sit = `${p.s === 'concluida' ? (q === 'hoje' ? 'Concluída hoje' : 'Concluída em ' + q) : 'Em andamento'} · ${n ? plural(n, 'apontamento', 'apontamentos') : 'sem apontamentos'}`;
   meta.append(el('span', 'pq2-tag', tema)); if (p.e === 'wait') meta.append(el('b', 'pq2-esp', 'Espera você')); meta.append(el('span', p.e === 'wait' ? 'pq2-sec2' : '', sit));
-  const h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h'; h.tabIndex = -1; cab.append(pqVoltar(), meta, h); if (p.resposta) cab.append(el('p', 'pq2-resp', p.resposta));
-  const nos = [cab], dec = pqDecisao(p, card); if (dec) nos.push(dec);
+  const h = el('h2', 'pq2-h', p.titulo); h.id = 'pq-h'; h.tabIndex = -1; cab.append(meta, h); if (p.resposta) cab.append(el('p', 'pq2-resp', p.resposta));
+  const nos = [pqBarra(), cab], dec = pqDecisao(p, card); if (dec) nos.push(dec);
   if (p.resultado) { const s = el('section', 'pq2-sec'), t = el('h3', '', 'Resultado'); s.append(t, el('p', 'pq2-res', p.resultado)); nos.push(s); }
   const s = el('section', 'pq2-sec'), t = el('h3', '', 'Apontamentos'); s.append(t);
   if (n) { const ol = el('ol', 'pq2-ap'); ap.forEach(a => { const li = el('li'), pt = el('span', 'pq2-pt'), tx = el('span'), d = el('time', '', `${quandoCurto(a.em)} · ${hh(Date.parse(a.em))}`); d.dateTime = a.em; pt.append(el('i'), el('b')); tx.append(d, el('span', '', a.texto)); if (a.id) li.dataset.ap = a.id; li.append(pt, tx, PF.balao(a)); ol.append(li); }); s.append(ol); }
@@ -474,7 +475,7 @@ PF.conectar({
   escolheu: () => pqEscolheu,
   dados: () => D, projs: () => J, cur: () => cur, nomeProj: nome, doc: { test: t => DOC.test(t) }, dizer, fundo: () => FUNDO(),
   por: (j, ev) => Dados.por(j, ev), saida: () => Dados.saida(), descartar: id => Dados.descartar(id), tirar: id => Dados.tirar(id),
-  redesenhar: () => { montar(); draw(); }, abrir: k => { pqAberta = k; }, curto: quandoCurto, ha, espaco: () => ({ conv: cvAberta ? (assim.matches ? 536 : 392) : 0, menu: mnR() })   // a margem que a Conversa geral tira da tela: 536 px a partir de 1700, 392 abaixo,
+  redesenhar: () => { montar(); draw(); }, abrir: k => { pqAberta = k; }, curto: quandoCurto, ha, soUma: () => { if (cvAberta && !assim.matches) { cvAberta = false; localStorage.setItem(CV_ABERTA, '0'); conversa(); } }, espaco: () => ({ conv: cvAberta ? (assim.matches ? 536 : 392) : 0, menu: mnR() })   // a margem que a Conversa geral tira da tela: 536 px a partir de 1700, 392 abaixo,
 });
 if (deskV === 'arq') Arq.abrirPeloEndereco(location.hash);
 $('aq-volta').onclick = () => irDesk('mesa');
@@ -611,7 +612,7 @@ function conversa() {
   const todas = falas(j), ocultas = todas.filter(m => !meuAssunto(m)).length, v = (cvEntre ? todas : todas.filter(meuAssunto)).slice(-60), vista = localStorage.getItem(CV_VISTA + j) || '';
   if (cvAberta && v.length) localStorage.setItem(CV_VISTA + j, v.at(-1).ord);
   const naoLidas = cvAberta ? 0 : v.filter(m => m.de !== 'ricardo' && depoisDe(m, vista)).length;
-  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); PF.recolher(); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
+  c.classList.toggle('aberta', cvAberta); document.body.classList.toggle('cv-aberta', cvAberta); if (cvAberta && !assim.matches) PF.fecharColuna(); PF.recolher(); if (!cvAberta) { document.body.classList.remove('painel-sobre'); $('aba-painel').setAttribute('aria-expanded', false); } if (D && typeof abaPainel === 'function') abaPainel();
   const topo = el('div', 'cv-topo'), t = btn('cv-tit', '', () => { cvAberta = !cvAberta; localStorage.setItem(CV_ABERTA, cvAberta ? '1' : '0'); rolar = true; conversa(); $('cv-tit').focus(); });
   t.id = 'cv-tit'; t.setAttribute('aria-expanded', cvAberta); t.append(el('b', '', 'Conversa'));
   if (naoLidas) { const e = el('em', '', naoLidas); e.setAttribute('aria-label', `${naoLidas} nova${naoLidas > 1 ? 's' : ''}`); t.append(e); }
